@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#11171b">
+  <meta name="description" content="First Place, Obviously. A comedy platform runner built for the Stop Killing Games Community Jam 2026 theme High Score Chasers.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'">
+  <link rel="icon" href="data:,">
+  <title>First Place, Obviously</title>
+  <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+  <a class="skip-link" href="#screen-root">Skip to game controls</a>
+  <div id="viewport-shell" class="viewport-shell">
+    <div class="letterbox-mark mark-top" aria-hidden="true">FIRST PLACE, OBVIOUSLY · OFFLINE JAM BUILD · 16:9 PRODUCTION STAGE</div>
+    <div id="game-stage" class="game-stage" aria-label="First Place, Obviously production stage">
+      <div id="app" class="app-shell" data-input-method="keyboard">
+        <main id="screen-root" class="screen-root" tabindex="-1" aria-live="polite"></main>
+      </div>
+      <div id="overlay-root" class="overlay-root" aria-live="assertive"></div>
+      <div id="toast-root" class="toast-root" role="status" aria-live="polite"></div>
+    </div>
+    <div class="letterbox-mark mark-bottom" aria-hidden="true">LOCAL SAVE · KEYBOARD / CONTROLLER · NO REQUIRED SERVER</div>
+  </div>
+  <div id="viewport-notice-root" class="viewport-notice-root" aria-live="assertive"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

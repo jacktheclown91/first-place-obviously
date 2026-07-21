@@ -1,0 +1,5 @@
+project=first-place-obviously
+version=1.0.0
+builtAt=2026-07-21T21:14:31.572Z
+networkDependency=none
+generated=true
