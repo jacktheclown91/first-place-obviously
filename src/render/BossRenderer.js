@@ -8,6 +8,21 @@ import { axeBubbleAt } from '../game/AxeBlameScene.js';
 // rating counting down from a smug 4.9, which is the only number this game has
 // ever cared about, and the number the player has spent three acts chasing.
 export class BossRenderer {
+  drawDangerAura(ctx, x, y, radiusX, radiusY) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = 0.32;
+    ctx.strokeStyle = '#ff4d4d';
+    ctx.shadowColor = '#ff3b3b';
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+
   drawArena(ctx, state, width, height) {
     const arena = state.arena;
     if (!arena) return;
@@ -47,10 +62,20 @@ export class BossRenderer {
     }
 
     const boss = arena.boss;
-    if (boss && !boss.defeated) this.drawBoss(ctx, boss, time);
+    if (boss && !boss.defeated) {
+      this.drawDangerAura(
+        ctx,
+        (boss.runtimeX ?? boss.x) + boss.width / 2,
+        (boss.runtimeY ?? boss.y) + boss.height / 2,
+        boss.width / 2 + 12,
+        boss.height / 2 + 12,
+      );
+      this.drawBoss(ctx, boss, time);
+    }
 
     ctx.fillStyle = '#f0d27a';
     for (const shot of arena.projectiles) {
+      this.drawDangerAura(ctx, shot.x, shot.y, shot.radius + 8, shot.radius + 8);
       ctx.beginPath();
       ctx.arc(shot.x, shot.y, shot.radius, 0, Math.PI * 2);
       ctx.fill();
@@ -141,6 +166,7 @@ export class BossRenderer {
   // The axe from the recipe the player never crafted, thrown back at them.
   drawAxes(ctx, arena) {
     for (const axe of arena.axes ?? []) {
+      this.drawDangerAura(ctx, axe.x, axe.y, 38, 38);
       ctx.save();
       ctx.translate(axe.x, axe.y);
       ctx.rotate(axe.spin);
@@ -178,6 +204,8 @@ export class BossRenderer {
       ctx.save();
       ctx.globalAlpha = Math.max(0, 0.7 - age);
       ctx.strokeStyle = '#f0d27a';
+      ctx.shadowColor = '#ff3b3b';
+      ctx.shadowBlur = 12;
       ctx.lineWidth = 7;
       for (const direction of [-1, 1]) {
         ctx.beginPath();
@@ -185,6 +213,7 @@ export class BossRenderer {
         ctx.lineTo(wave.x + direction * age * 620, g - 46);
         ctx.stroke();
       }
+      ctx.shadowBlur = 0;
       ctx.restore();
     }
   }

@@ -40,9 +40,71 @@ export class EffectsRenderer {
     ctx.restore();
   }
 
+
+  drawDangerAura(ctx, radiusX, radiusY, active = true) {
+    if (!active) return;
+    ctx.save();
+    ctx.globalAlpha = 0.34;
+    ctx.strokeStyle = '#ff4d4d';
+    ctx.lineWidth = 5;
+    ctx.shadowColor = '#ff3b3b';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.18;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radiusX + 7, radiusY + 7, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  drawPlayerSpeechBubble(ctx, player, text) {
+    if (!text) return;
+    const sx = player.x + player.width / 2;
+    const sy = player.y - 28;
+    ctx.save();
+    ctx.font = '1000 16px ui-monospace, monospace';
+    const width = Math.max(156, ctx.measureText(text).width + 30);
+    const height = 44;
+    const x = sx - width / 2;
+    const y = sy - height;
+    ctx.fillStyle = '#f4eddd';
+    ctx.strokeStyle = '#172126';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx - 10, y + height - 1);
+    ctx.lineTo(sx + 1, y + height + 14);
+    ctx.lineTo(sx + 10, y + height - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#172126';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, sx, y + height / 2 + 1);
+    ctx.restore();
+  }
+
   drawHazard(ctx, hazard) {
     const x = hazard.runtimeX ?? hazard.x; const y = hazard.runtimeY ?? hazard.y;
     ctx.save(); ctx.translate(x, y);
+    const dangerActive = hazard.collisionEnabled !== false && !hazard.warning;
+    const dangerSize = hazard.type === 'roadmap-sweep' ? [182, 36]
+      : hazard.type === 'upload-progress' || hazard.type === 'affection-meter' ? [104, 28]
+        : hazard.type === 'cursor' ? [54, 58]
+          : hazard.type === 'hot-take' ? [62, 42]
+            : hazard.type === 'deadline' ? [62, 42]
+              : [Math.max(28, Number(hazard.radius) || 30), Math.max(28, Number(hazard.radius) || 30)];
+    this.drawDangerAura(ctx, dangerSize[0], dangerSize[1], dangerActive);
     if (hazard.type === 'cursor') {
       ctx.rotate(-.35); ctx.fillStyle = '#f0eade'; ctx.strokeStyle = '#263238'; ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(33, 34); ctx.lineTo(10, 24); ctx.lineTo(-2, 48); ctx.lineTo(-18, 41); ctx.lineTo(-6, 19); ctx.lineTo(-34, 24); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -93,6 +155,7 @@ export class EffectsRenderer {
     ctx.save();
     ctx.translate(x, y + bob);
     ctx.rotate(Math.sin(time * 1.4 + rival.phase) * 0.05);
+    this.drawDangerAura(ctx, halfWidth + 8, halfHeight + 8, true);
 
     ctx.fillStyle = 'rgba(0,0,0,.34)';
     ctx.fillRect(-halfWidth + 5, -halfHeight + 6, rival.width, rival.height);
@@ -380,6 +443,10 @@ export class EffectsRenderer {
       if (x + rival.width < left || x > right) continue;
       const y = rival.runtimeY;
       ctx.save();
+      ctx.save();
+      ctx.translate(x + rival.width / 2, y + rival.height / 2);
+      this.drawDangerAura(ctx, rival.width / 2 + 8, rival.height / 2 + 8, true);
+      ctx.restore();
       ctx.fillStyle = 'rgba(0,0,0,.34)';
       ctx.fillRect(x + 5, y + 6, rival.width, rival.height);
       ctx.fillStyle = '#241a20';
@@ -437,9 +504,11 @@ export class EffectsRenderer {
     for (const shot of feed.projectiles) {
       if (shot.x < left || shot.x > right) continue;
       ctx.save();
+      ctx.translate(shot.x, shot.y);
+      this.drawDangerAura(ctx, 15, 15, true);
       ctx.fillStyle = '#f0a6c0';
       ctx.beginPath();
-      ctx.arc(shot.x, shot.y, 7, 0, Math.PI * 2);
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#2a1620';
       ctx.lineWidth = 2;

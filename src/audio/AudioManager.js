@@ -68,6 +68,8 @@ export class AudioManager {
     this.ducked = false;
     this.proceduralFallback = false;
     try { this.audit = JSON.parse(this.window.sessionStorage.getItem('fpo.audioAudit') ?? '[]'); } catch { this.audit = []; }
+    this.events = events;
+    this.voiceRequestId = 0;
     this.unsubscribers = [];
     if (events) this.bind(events);
   }
@@ -77,6 +79,7 @@ export class AudioManager {
     this.unsubscribers.push(events.on('audio:zone', ({ zone }) => this.setZone(zone)));
     this.unsubscribers.push(events.on('audio:stop', () => this.stopMusic()));
     this.unsubscribers.push(events.on('audio:narration', ({ id }) => this.playNarration(id)));
+    this.unsubscribers.push(events.on('audio:narration-preload', ({ ids }) => this.preloadNarration(ids)));
     this.unsubscribers.push(events.on('audio:narration-stop', () => this.stopNarration()));
     // Route the sting by the id the emitter actually sent. This used to discard
     // the payload and always play the failure sting, so a first-place finish was
@@ -232,24 +235,56 @@ export class AudioManager {
 
   // ---- narration -----------------------------------------------------------
 
+  preloadNarration(ids = []) {
+    if (!this.context || this.context.state === 'closed') return false;
+    for (const cueId of ids) {
+      const entry = narrationAudioFor(cueId);
+      if (!entry) continue;
+      this.loadBuffer(entry.file).catch((error) => {
+        this.record('voice-preload-error', { id: cueId, message: String(error?.message ?? error) });
+      });
+    }
+    return true;
+  }
+
   playNarration(cueId) {
     const entry = narrationAudioFor(cueId);
-    // A cue with no recording is subtitle-only. It must not produce a request.
-    if (!entry) { this.record('voice-subtitle-only', { id: cueId }); return false; }
-    if (!this.context || this.context.state !== 'running') return false;
+    if (!entry) {
+      this.record('voice-subtitle-only', { id: cueId });
+      this.events?.emit('audio:narration-subtitle', { id: cueId });
+      return false;
+    }
+    if (!this.context || this.context.state !== 'running') {
+      this.events?.emit('audio:narration-failed', { id: cueId, reason: 'audio-context-unavailable' });
+      return false;
+    }
+    const requestId = ++this.voiceRequestId;
     this.loadBuffer(entry.file)
-      .then((buffer) => this.startVoice(cueId, buffer))
+      .then((buffer) => {
+        if (requestId !== this.voiceRequestId) return false;
+        return this.startVoice(cueId, buffer);
+      })
       .catch((error) => {
-        // A failed clip must never leave the music ducked.
+        if (requestId !== this.voiceRequestId) return;
         this.releaseDuck();
+        this.events?.emit('audio:narration-failed', { id: cueId, reason: 'decode-failed' });
         this.record('voice-error', { id: cueId, message: String(error?.message ?? error) });
       });
     return true;
   }
 
   startVoice(cueId, buffer) {
-    if (!this.context || this.context.state !== 'running') return false;
-    this.stopNarration({ keepDuck: true });
+    if (!this.context || this.context.state !== 'running') {
+      this.events?.emit('audio:narration-failed', { id: cueId, reason: 'audio-context-stopped' });
+      return false;
+    }
+    // The director serialises narration. If something external is still using
+    // the channel, refuse the newcomer instead of cutting the current take off.
+    if (this.currentVoice) {
+      this.events?.emit('audio:narration-failed', { id: cueId, reason: 'voice-channel-busy' });
+      this.record('voice-busy', { id: cueId, current: this.currentVoice.id });
+      return false;
+    }
     const now = this.context.currentTime;
     const source = this.context.createBufferSource();
     source.buffer = buffer;
@@ -259,16 +294,14 @@ export class AudioManager {
       this.clearVoiceWatchdog();
       this.currentVoice = null;
       this.releaseDuck();
+      this.events?.emit('audio:narration-end', { id: cueId });
       this.record('voice-end', { id: cueId });
     };
     source.start(now);
     this.currentVoice = { source, id: cueId };
     this.applyDuck();
-    // The duck is only lifted by onended, an explicit stop, or a decode failure.
-    // If a suspended tab or a dropped audio device means onended never arrives,
-    // the music would stay ~10 dB down for the rest of the session with nothing
-    // playing over it. This releases it on the clip's own known length instead.
     this.startVoiceWatchdog(cueId, buffer.duration);
+    this.events?.emit('audio:narration-start', { id: cueId, seconds: buffer.duration });
     this.record('voice-start', { id: cueId, seconds: buffer.duration });
     return true;
   }
@@ -278,9 +311,12 @@ export class AudioManager {
     const delay = (Number(seconds) || 0) + VOICE_WATCHDOG_MARGIN_SECONDS;
     this.voiceWatchdog = this.window.setTimeout(() => {
       this.voiceWatchdog = null;
-      if (this.currentVoice?.id !== cueId) return;
+      const voice = this.currentVoice;
+      if (voice?.id !== cueId) return;
       this.currentVoice = null;
+      try { voice.source.onended = null; voice.source.stop(); } catch {}
       this.releaseDuck();
+      this.events?.emit('audio:narration-end', { id: cueId, watchdog: true });
       this.record('voice-watchdog-release', { id: cueId });
     }, delay * 1000);
   }
@@ -292,11 +328,15 @@ export class AudioManager {
   }
 
   stopNarration({ keepDuck = false } = {}) {
+    // Invalidate any decode still in flight so an old line cannot begin after a
+    // scene has ended or a retry has started.
+    this.voiceRequestId += 1;
     const voice = this.currentVoice;
     this.currentVoice = null;
     this.clearVoiceWatchdog();
     if (voice) {
       try { voice.source.onended = null; voice.source.stop(); } catch {}
+      this.events?.emit('audio:narration-end', { id: voice.id, stopped: true });
       this.record('voice-stop', { id: voice.id });
     }
     if (!keepDuck) this.releaseDuck();

@@ -29,6 +29,7 @@ export class UiShell {
     this.viewportState = null;
     this.importInput = null;
     this.narrationTimer = null;
+    this.currentNarrationId = null;
     this.zoneTimer = null;
     this.hintTimer = null;
     this.inputMethod = 'keyboard';
@@ -51,6 +52,9 @@ export class UiShell {
       this.importInput.value = '';
     });
     this.document.body.append(this.importInput);
+    this.events.on('audio:narration-start', ({ id, seconds }) => this.startNarrationPlayback(id, seconds));
+    this.events.on('audio:narration-end', ({ id }) => this.endNarrationPlayback(id));
+    this.events.on('audio:narration-failed', ({ id }) => this.fallbackNarrationPlayback(id));
   }
 
   setViewportState(state) {
@@ -271,17 +275,48 @@ export class UiShell {
     const box = this.document.querySelector('#narration-box');
     if (!text || !box) return;
     text.textContent = line.text;
+    this.currentNarrationId = line.id ?? null;
     box.classList.remove('speaking');
     void box.offsetWidth;
     box.classList.add('speaking');
     clearTimeout(this.narrationTimer);
-    // The director sizes this to the recording when one exists, and to reading
-    // speed when it does not, so the text is never cleared mid-line.
     const seconds = Number(line.seconds) > 0 ? Number(line.seconds) : 5.2;
-    this.narrationTimer = this.document.defaultView.setTimeout(() => box.classList.remove('speaking'), seconds * 1000);
-    // Only cues that came from the director carry an ID. Raw status lines have
-    // no recording and must not trigger a lookup.
+    // Recorded lines are re-timed when AudioManager reports the real start.
+    // This generous guard is only for a missing event; it no longer advances the
+    // narration queue, which is owned by the director's audio lifecycle.
+    const hold = line.audio ? seconds + 4 : seconds;
+    this.narrationTimer = this.document.defaultView.setTimeout(() => {
+      if (!line.id || this.currentNarrationId === line.id) box.classList.remove('speaking');
+    }, hold * 1000);
     if (line.id) this.events.emit('audio:narration', { id: line.id });
+  }
+
+  startNarrationPlayback(id, seconds) {
+    if (!id || this.currentNarrationId !== id) return;
+    const box = this.document.querySelector('#narration-box');
+    if (!box) return;
+    box.classList.add('speaking');
+    clearTimeout(this.narrationTimer);
+    this.narrationTimer = this.document.defaultView.setTimeout(
+      () => { if (this.currentNarrationId === id) box.classList.remove('speaking'); },
+      (Math.max(0.1, Number(seconds) || 0.1) + 0.2) * 1000,
+    );
+  }
+
+  endNarrationPlayback(id) {
+    if (!id || this.currentNarrationId !== id) return;
+    clearTimeout(this.narrationTimer);
+    this.document.querySelector('#narration-box')?.classList.remove('speaking');
+  }
+
+  fallbackNarrationPlayback(id) {
+    if (!id || this.currentNarrationId !== id) return;
+    const box = this.document.querySelector('#narration-box');
+    if (!box) return;
+    clearTimeout(this.narrationTimer);
+    this.narrationTimer = this.document.defaultView.setTimeout(() => {
+      if (this.currentNarrationId === id) box.classList.remove('speaking');
+    }, 3200);
   }
 
   // Combat exists only during the descent, so it has to be taught at the moment

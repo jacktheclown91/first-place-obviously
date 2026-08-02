@@ -127,10 +127,46 @@ export class UpdateSliceRenderer {
     }
   }
 
+  drawPickupMarker(ctx, item, time) {
+    if (item.gathered || !['branch', 'pebble', 'grass'].includes(item.kind)) return;
+    const g = SLICE_GROUND_Y;
+    const top = g - (PROP_TOP[item.kind] ?? 36);
+    const pulse = 1 + Math.sin(time * 4 + item.x * 0.013) * 0.08;
+    ctx.save();
+    ctx.translate(item.x, top + 12);
+    ctx.scale(pulse, pulse);
+    ctx.globalAlpha = 0.32;
+    ctx.strokeStyle = '#ffd84d';
+    ctx.shadowColor = '#ffd84d';
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(0, Math.max(12, (g - top) * 0.45), item.kind === 'grass' ? 34 : 38, item.kind === 'grass' ? 30 : 24, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = '#ffd84d';
+    ctx.strokeStyle = '#5b4310';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -25);
+    ctx.lineTo(10, -12);
+    ctx.lineTo(4, -12);
+    ctx.lineTo(4, -2);
+    ctx.lineTo(-4, -2);
+    ctx.lineTo(-4, -12);
+    ctx.lineTo(-10, -12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   drawProp(ctx, item, cameraX, width, time) {
     if (item.x < cameraX - 200 || item.x > cameraX + width + 200) return;
     const g = SLICE_GROUND_Y;
     ctx.save();
+    this.drawPickupMarker(ctx, item, time);
     // A felled tree leaves its stump behind rather than fading out on the spot.
     // Harvested ground that still looks untouched makes the work feel undone.
     ctx.globalAlpha = item.gathered && !item.felled ? 0.28 : 1;

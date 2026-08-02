@@ -54,13 +54,13 @@ export const CHAPTER_SECONDS = 3.6;
  * the payoff and a player waiting through a second cutscene stops finding the
  * framing funny.
  */
-export const BOSS_INTRO_SECONDS = 6.4;
+export const BOSS_INTRO_SECONDS = 4.6;
 export const BOSS_CARD = Object.freeze({
   eyebrow: 'BOSS ENCOUNTER',
   subtitle: 'THE ACTUALLY FINISHED ONE',
 });
 // The shadow rises over the first stretch, then the card lands.
-export const BOSS_REVEAL_AT = 3.4;
+export const BOSS_REVEAL_AT = 2.2;
 
 /**
  * Phase-transition framing. The bars pinch in for a moment and a card names the

@@ -23,16 +23,16 @@ import { clamp01, smooth } from './MathUtils.js';
 
 
 // Chained from the real recordings, same contract as every scripted scene.
-const SETTLED = 0.5;
-const STORY_ON = 1.2;
+const SETTLED = 0.3;
+const STORY_ON = 0.7;
 // "Fair." lands inside the story-mode announcement, conceding over the cards.
-const RELENT = STORY_ON + 3.2;
-const CHAPTER_CARD = RELENT + groupSpeechSeconds('coldOpenRelent') + 1.6;
-const CHAPTER_LINE = CHAPTER_CARD + 0.2;
-const QUIET = CHAPTER_LINE + groupSpeechSeconds('storyChapter') + 1.6;
+const RELENT = STORY_ON + 1.3;
+const CHAPTER_CARD = RELENT + groupSpeechSeconds('coldOpenRelent') + 0.8;
+const CHAPTER_LINE = CHAPTER_CARD + 0.1;
+const QUIET = CHAPTER_LINE + groupSpeechSeconds('storyChapter') + 0.8;
 // The stillness after the quiet lines is deliberate — the recording manifest
 // promises silence here so the next line lands harder. Two seconds, authored.
-const OFFER = QUIET + groupSpeechSeconds('dungeonQuiet') + 2.0;
+const OFFER = QUIET + groupSpeechSeconds('dungeonQuiet') + 1.0;
 
 const BEATS = Object.freeze({
   dungeonSettled: SETTLED,
@@ -47,8 +47,8 @@ const BEATS = Object.freeze({
   // "Here. Have this instead." lands while the star is descending.
   offer: OFFER,
   starStart: OFFER + 0.2,
-  starLanded: OFFER + 3.0,
-  done: OFFER + 4.8,
+  starLanded: OFFER + 2.2,
+  done: OFFER + 3.5,
 });
 
 export const COLD_OPEN_SECONDS = BEATS.done;
@@ -73,7 +73,7 @@ export const DUNGEON_PAGES = Object.freeze([
   { x: 300, rot: -0.24 }, { x: 470, rot: 0.18 }, { x: 840, rot: 0.35 },
 ]);
 
-const WALK_END = 1.6;
+const WALK_END = 1.1;
 
 export class ColdOpenScene {
   constructor() {

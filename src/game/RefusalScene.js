@@ -28,15 +28,15 @@ export const REFUSAL_TRIGGER_X = 3620;
 // Chained from the real recordings, same contract as every other scripted
 // scene: speech windows are the audio's length plus settle, physical beats keep
 // authored offsets.
-const ONE_MORE_START = 0.6;
-const REFUSE = ONE_MORE_START + groupSpeechSeconds('coldOpenOneMore') + 1.6;
-const DISCARD = REFUSE + 1.9;
-const CLAIM = DISCARD + 0.3;
+const ONE_MORE_START = 0.3;
+const REFUSE = ONE_MORE_START + groupSpeechSeconds('coldOpenOneMore') + 1.3;
+const DISCARD = REFUSE + 0.9;
+const CLAIM = DISCARD + 0.15;
 const CLAIM_TALK = groupSpeechSeconds('packDiscard');
 // The collapse runs under the narrator claiming credit for it. The scene ends
 // once both the talk and the tear-down are done.
-const COLLAPSE_DONE = DISCARD + 3.2;
-const DONE = Math.max(CLAIM + CLAIM_TALK + 1.6, COLLAPSE_DONE + 1.0);
+const COLLAPSE_DONE = DISCARD + 2.5;
+const DONE = Math.max(CLAIM + CLAIM_TALK + 0.9, COLLAPSE_DONE + 0.7);
 
 const BEATS = Object.freeze({
   oneMore: ONE_MORE_START,

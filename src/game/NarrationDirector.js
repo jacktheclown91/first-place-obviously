@@ -1,56 +1,44 @@
 import { NARRATION_LINES } from '../data/narration-lines.js';
 import { narrationAudioFor } from '../data/audio-manifest.js';
 
-// Shortest gap allowed between an ambient reactive line and any preceding line,
-// so low-stakes chatter never lands on top of a scripted story beat.
 const AMBIENT_FLOOR = 2.5;
-// A cue with no recording holds the subtitle for roughly as long as it takes to
-// read. A flat timer made the finale's short payoff beats ("Inside this game.")
-// sit on screen as long as a full sentence, which kills their timing.
 const SUBTITLE_SECONDS_MIN = 2;
 const SUBTITLE_SECONDS_MAX = 5.2;
 const SUBTITLE_WORDS_PER_SECOND = 2.5;
 const SUBTITLE_LEAD_IN = 1.2;
+const QUEUE_GAP_SECONDS = 4;
+const QUEUE_EXPIRY_SECONDS = 12;
+const AUDIO_START_WATCHDOG_SECONDS = 4;
+const AUDIO_END_WATCHDOG_MARGIN_SECONDS = 1.25;
+
+// Scripted dialogue is intentionally conversational. The old 0.8 second gap
+// added several seconds of dead air to every multi-line cinematic.
+export const SCRIPT_GAP_SECONDS = 0.35;
 
 export function readingSeconds(text) {
   const words = String(text ?? '').trim().split(/\s+/).filter(Boolean).length;
   const estimate = SUBTITLE_LEAD_IN + (words / SUBTITLE_WORDS_PER_SECOND);
   return Math.min(SUBTITLE_SECONDS_MAX, Math.max(SUBTITLE_SECONDS_MIN, estimate));
 }
-// Breath between consecutive queued lines. A short gap turned the opening into
-// an unbroken monologue, because each queued line began the instant the last
-// one stopped.
-const QUEUE_GAP_SECONDS = 4;
-// A queued line that has waited this long is dropped rather than spoken late.
-// Without this, a reaction to something that happened twenty seconds ago still
-// gets its turn, which is both confusing and what stacks lines into a monologue.
-const QUEUE_EXPIRY_SECONDS = 12;
-// A scripted sequence flows like dialogue rather than spaced-out commentary.
-export const SCRIPT_GAP_SECONDS = 0.8;
 
 export class NarrationDirector {
-  // Most groups are pools of alternatives for a single moment rather than a
-  // sequence: a run hears one of them. The rotation cursor therefore has to
-  // survive the run, or every playthrough opens on the same variant and the
-  // rest are never heard. Callers pass the stored cursors back in here.
-  constructor({ onLine, indexes = null }) {
+  constructor({ onLine, onPreload = null, indexes = null }) {
     this.onLine = onLine;
+    this.onPreload = onPreload;
+    // Unit/source probes do not wire the browser audio lifecycle. In that
+    // environment recorded cues retain deterministic duration-based timing.
+    this.audioLifecycle = Boolean(onPreload);
     this.seen = new Set();
     this.lastLineAt = -99;
     this.lastGroupAt = new Map();
     this.indexes = new Map(Object.entries(indexes ?? {}).filter(([, value]) => Number.isFinite(Number(value))));
     this.queue = [];
     this.speaking = null;
-    // Last clock value seen, used to age queued lines.
     this.clock = 0;
   }
 
-  // Cursors to persist so the next run continues the rotation.
-  variantSnapshot() {
-    return Object.fromEntries(this.indexes);
-  }
+  variantSnapshot() { return Object.fromEntries(this.indexes); }
 
-  // Picks the next unheard cue for a group without committing to playing it.
   selectCue(group, once) {
     const cues = NARRATION_LINES[group] ?? [];
     if (!cues.length) return null;
@@ -58,48 +46,106 @@ export class NarrationDirector {
     const cue = cues[index % cues.length];
     const onceKey = cue.once || once ? cue.id : null;
     if (onceKey && this.seen.has(onceKey)) return null;
-    return { cue, index, onceKey };
+    return { cue, index, onceKey, commitCursor: true };
   }
 
-  emit({ cue, index, onceKey }, group, now) {
-    this.indexes.set(group, index + 1);
+  sequenceSelections(group, once) {
+    return (NARRATION_LINES[group] ?? []).flatMap((cue, index) => {
+      const onceKey = cue.once || once ? cue.id : null;
+      if (onceKey && this.seen.has(onceKey)) return [];
+      return [{ cue, index, onceKey, commitCursor: false }];
+    });
+  }
+
+  emit(selection, group, now) {
+    const { cue, index, onceKey, commitCursor = true } = selection;
+    if (commitCursor) this.indexes.set(group, index + 1);
     if (onceKey) this.seen.add(onceKey);
     this.lastGroupAt.set(group, now);
     this.lastLineAt = now;
     const audio = narrationAudioFor(cue.id);
     const seconds = audio?.seconds ?? readingSeconds(cue.text);
-    this.speaking = { cue, endsAt: now + seconds };
-    // Subtitle length follows the recording when one exists, so the text is
-    // never cleared out from under a line that is still being spoken.
+    this.speaking = audio && this.audioLifecycle
+      ? {
+        cue, group, phase: 'awaiting-audio',
+        endsAt: Infinity,
+        fallbackAt: now + Math.max(AUDIO_START_WATCHDOG_SECONDS, seconds + 1),
+      }
+      : {
+        cue, group, phase: audio ? 'timed-recording' : 'subtitle',
+        endsAt: now + seconds,
+        fallbackAt: now + seconds,
+      };
     this.onLine({ id: cue.id, text: cue.text, group, audio, seconds, priority: cue.priority });
     return true;
   }
 
+  settleWatchdog(now) {
+    if (!this.speaking || !['awaiting-audio', 'playing'].includes(this.speaking.phase)
+      || now < this.speaking.fallbackAt) return;
+    // Never deadlock the queue because a browser suspended an audio event or a
+    // recording failed to decode. This is recovery only; normal advancement is
+    // driven by the real audio end event.
+    this.speaking.phase = 'watchdog-ended';
+    this.speaking.endsAt = now;
+  }
+
   isSpeaking(now) {
+    this.settleWatchdog(now);
     return Boolean(this.speaking) && now < this.speaking.endsAt;
+  }
+
+  audioStarted(cueId, seconds, now = this.clock) {
+    if (this.speaking?.cue?.id !== cueId) return false;
+    const duration = Math.max(0.05, Number(seconds) || narrationAudioFor(cueId)?.seconds || 0.05);
+    this.speaking.phase = 'playing';
+    this.speaking.endsAt = Infinity;
+    this.speaking.fallbackAt = now + duration + AUDIO_END_WATCHDOG_MARGIN_SECONDS;
+    return true;
+  }
+
+  audioEnded(cueId, now = this.clock) {
+    if (this.speaking?.cue?.id !== cueId) return false;
+    this.speaking.phase = 'ended';
+    this.speaking.endsAt = now;
+    this.speaking.fallbackAt = now;
+    return true;
+  }
+
+  audioFailed(cueId, now = this.clock) {
+    if (this.speaking?.cue?.id !== cueId) return false;
+    // Keep a readable subtitle fallback, but do not reserve the recording's old
+    // guessed timeline after the audio path has explicitly failed.
+    const seconds = readingSeconds(this.speaking.cue.text);
+    this.speaking.phase = 'subtitle-fallback';
+    this.speaking.endsAt = now + seconds;
+    this.speaking.fallbackAt = this.speaking.endsAt;
+    return true;
   }
 
   play(group, { once = false, now = 0, priority = false } = {}) {
     const selection = this.selectCue(group, once);
     if (!selection) return false;
-    // A cue's cooldown throttles repeats of its own group. Each zone is its own
-    // group, so this cannot suppress a zone intro behind an unrelated line.
     const cooldown = Math.max(0, Number(selection.cue.cooldown) || 0);
     if (now - (this.lastGroupAt.get(group) ?? -Infinity) < cooldown) return false;
-    // Ambient chatter also waits out a floor after any other line.
     if (!priority && now - this.lastLineAt < AMBIENT_FLOOR) return false;
-    // Never talk over a line that is still being spoken unless this cue
-    // genuinely outranks it. Equal-ranked lines wait their turn.
-    if (this.isSpeaking(now) && Number(selection.cue.priority) <= Number(this.speaking.cue.priority)) {
-      return false;
+
+    // Important reactive lines wait instead of cutting off the current take.
+    // Ambient lines are disposable and simply decline to stack.
+    if (this.isSpeaking(now)) {
+      if (!priority) return false;
+      this.queue.unshift({
+        group,
+        selection,
+        keep: false,
+        gap: SCRIPT_GAP_SECONDS,
+        queuedAt: this.clock,
+      });
+      return true;
     }
     return this.emit(selection, group, now);
   }
 
-  // Scripted beats that must all be heard are queued rather than played, so a
-  // later line cannot discard an earlier one that has not finished yet.
-  // Pass keep:true for a scripted sequence that must survive however long the
-  // player takes to reach its next beat.
   enqueue(group, options = {}) {
     this.queue.push({
       group,
@@ -111,32 +157,41 @@ export class NarrationDirector {
     return true;
   }
 
+  // Scripted groups are not variant pools: every line belongs to this scene and
+  // must play now, in author order, exactly once. The prior code called play()
+  // once and then reserved scene time for lines that never fired.
+  playSequence(group, { once = false, gap = SCRIPT_GAP_SECONDS, keep = true } = {}) {
+    const selections = this.sequenceSelections(group, once);
+    if (!selections.length) return false;
+    this.onPreload?.(selections.map((selection) => selection.cue.id));
+    for (const selection of selections) {
+      this.queue.push({ group, selection, keep, gap, queuedAt: this.clock });
+    }
+    // Start immediately when the channel is free instead of waiting for the next
+    // simulation frame. This also makes direct unit probes deterministic.
+    this.update(this.clock);
+    return true;
+  }
+
   update(now) {
     this.clock = now;
     if (this.isSpeaking(now)) return false;
     while (this.queue.length) {
-      // The gap belongs to the line about to speak, so a scripted sequence can
-      // flow like dialogue while ordinary lines stay spaced out.
       const next = this.queue[0];
       const gap = Number.isFinite(Number(next.gap)) ? Number(next.gap) : QUEUE_GAP_SECONDS;
       if (this.speaking && now < this.speaking.endsAt + gap) return false;
       this.queue.shift();
       if (!next.keep && now - next.queuedAt > QUEUE_EXPIRY_SECONDS) continue;
-      const selection = this.selectCue(next.group, next.once);
+      const selection = next.selection ?? this.selectCue(next.group, next.once);
       if (selection) return this.emit(selection, next.group, now);
     }
     return false;
   }
 
-  // Leaving a run must not let a queued line surface in the menu or next run.
   reset() {
     this.queue.length = 0;
     this.speaking = null;
   }
 
-  // Sequence groups must restart from their first line every run. Without this
-  // the persisted pool cursor would open the finale partway through its script.
-  resetGroup(group) {
-    this.indexes.set(group, 0);
-  }
+  resetGroup(group) { this.indexes.set(group, 0); }
 }

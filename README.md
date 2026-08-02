@@ -9,6 +9,8 @@ climb the page and correct it personally.
 Made for the [Stop Killing Games Community Jam 2026](https://itch.io/jam/skg-jam-2026),
 theme **High Score Chasers**.
 
+Current public build: **v1.0.1 — streamer polish update**.
+
 **▶ Play it in your browser on itch.io:** https://sevenfoldstories.itch.io/first-place-obviously
 
 ---

@@ -25,11 +25,11 @@ export const AXE_TAUNT = 'DID YOU EVEN CRAFT THE AXE?';
 // narrator needs and not the estimate's worth of extra dead air. The scene sits
 // mid-boss-fight — every wasted second here is a second of stalled combat.
 const BEATS = Object.freeze({
-  turn: 0.4,
-  bubble: 0.9,
-  reply: 3.2,
-  bubbleEnd: 4.4,
-  done: 3.2 + groupSpeechSeconds('axeBlame') + 1.6,
+  turn: 0.25,
+  bubble: 0.6,
+  reply: 2.4,
+  bubbleEnd: 3.4,
+  done: 2.4 + groupSpeechSeconds('axeBlame') + 1.3,
 });
 
 export const AXE_BLAME_SECONDS = BEATS.done;

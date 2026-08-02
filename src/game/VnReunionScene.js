@@ -21,21 +21,21 @@ import { clamp01, smooth } from './MathUtils.js';
 
 const BEATS = Object.freeze({
   // The arena settles. Nothing happens, which is what makes the entrance land.
-  quiet: 1.0,
+  quiet: 0.6,
   // Eases in from the right, the way it used to follow.
-  entrance: 1.0,
-  arrived: 2.4,
+  entrance: 0.6,
+  arrived: 1.8,
   // "MY HERO..." Played completely straight.
-  declaration: 2.6,
+  declaration: 2.0,
   // The ZIP turns out of the scene, exactly as it did at the door and mid-fight.
-  zipReact: 5.2,
-  zipReactEnd: 8.4,
+  zipReact: 3.8,
+  zipReactEnd: 6.5,
   // The narrator's variant line. The longest is the averages one at ~4.0s, so
   // the window is sized for that and the shorter two inherit the headroom.
-  narrator: 6.4,
+  narrator: 4.8,
   // "And the romance subplot returns, at the least appropriate moment." ~5.2s.
-  close: 12.4,
-  done: 19.6,
+  close: 8.9,
+  done: 14.9,
 });
 
 export const VN_REUNION_SECONDS = BEATS.done;

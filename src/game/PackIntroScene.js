@@ -24,25 +24,25 @@ import { clamp01, smooth } from './MathUtils.js';
 // estimate-sized version of this table held the ZIP motionless for seven silent
 // seconds in front of a landed backpack, because the real takes ran half the
 // guessed length and nothing ever re-timed the beats.
-const OFFER_START = 0.8;
+const OFFER_START = 0.4;
 const OFFER_SPEECH = groupSpeechSeconds('packOffer');
 // The pack drops mid-pitch, unasked for, and the reach starts only after the
 // narrator has finished selling it — whichever of those lands later.
 const PACK_DROP = OFFER_START + OFFER_SPEECH * 0.55;
-const PACK_LANDED = PACK_DROP + 0.9;
-const REACH = Math.max(OFFER_START + OFFER_SPEECH + 1.6, PACK_LANDED + 1.0);
+const PACK_LANDED = PACK_DROP + 0.7;
+const REACH = Math.max(OFFER_START + OFFER_SPEECH + 1.3, PACK_LANDED + 0.7);
 
 const BEATS = Object.freeze({
   // Walks in from the left with empty hands. Auto-walked rather than held still:
   // a character standing motionless through fifteen seconds of narration reads
   // as a paused game, not a scripted opening.
-  walkEnd: 2.4,
+  walkEnd: 1.5,
   offer: OFFER_START,
   packDrop: PACK_DROP,
   packLanded: PACK_LANDED,
   reach: REACH,
-  taken: REACH + 1.4,
-  done: REACH + 2.6,
+  taken: REACH + 0.9,
+  done: REACH + 1.7,
 });
 
 export const PACK_INTRO_SECONDS = BEATS.done;

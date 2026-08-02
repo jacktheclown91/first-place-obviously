@@ -18,14 +18,14 @@ import { clamp01, smooth } from './MathUtils.js';
 
 
 export const ENDING_BEATS = Object.freeze({
-  settle: 2.2,        // dust settles in the empty dungeon
-  assemble: 6.4,      // the page rebuilds itself
-  mount: 9.2,         // the ZIP's card slides into #1
-  stamp: 10.4,        // it is stamped
-  hold: 15.4,         // quiet. it worked.
-  notify: 17.2,       // 1 NEW SUBMISSION
-  usurp: 19.8,        // something lands above it
-  done: 22.6,
+  settle: 1.2,        // dust settles in the empty dungeon
+  assemble: 4.4,      // the page rebuilds itself
+  mount: 6.5,         // the ZIP's card slides into #1
+  stamp: 7.2,        // it is stamped
+  hold: 11.2,         // quiet. it worked.
+  notify: 13.0,       // 1 NEW SUBMISSION
+  usurp: 16.1,        // something lands above it
+  done: 20.4,
 });
 
 export class EndingScene {

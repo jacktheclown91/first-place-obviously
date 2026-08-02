@@ -176,6 +176,7 @@ export class GameSession {
     this.votingStars = 0;
     this.defenseBonus = 0;
     this.contestantsDefeated = 0;
+    this.combatUnlockBubbleSeconds = 0;
     this.projectedRank = 1;
     this.descentCheckpoint = { x: start.x, y: start.y, platformId: start.platformId };
     this.recount = votingOnly ? new RatingsRecount(start.y) : null;
@@ -212,6 +213,7 @@ export class GameSession {
     this.ghostNarrated = false;
     this.narration = new NarrationDirector({
       onLine: (line) => { this.ui.setNarration(line); this.rememberNarrationVariants(); },
+      onPreload: (ids) => this.events.emit('audio:narration-preload', { ids }),
       indexes: this.saves?.state?.game?.narrationVariants ?? null,
     });
     // Act 4's cinematic framing. Owned by the session rather than by a scene
@@ -230,6 +232,9 @@ export class GameSession {
     this.unsubscribers = [
       events.on('input:action', ({ action }) => this.handleAction(action)),
       events.on('input:method', ({ method }) => { this.inputMethod = method; }),
+      events.on('audio:narration-start', ({ id, seconds }) => this.narration.audioStarted(id, seconds, this.narrationClock)),
+      events.on('audio:narration-end', ({ id }) => this.narration.audioEnded(id, this.narrationClock)),
+      events.on('audio:narration-failed', ({ id }) => this.narration.audioFailed(id, this.narrationClock)),
     ];
     if (votingOnly) {
       this.initializeVotingFromMenu();
@@ -288,10 +293,10 @@ export class GameSession {
   /**
    * Scripted scenes may only be skipped outside a ranked run.
    *
-   * The locked cinematic time IS the retry penalty in a competitive run: lose
-   * and go again, and the scene is what it costs you. Practice and Judge keep
-   * the skip, because a reviewer working through a jam's entries should not be
-   * made to sit through every scripted beat to reach the part they are scoring.
+   * Ranked mode preserves the authored first viewing. Practice and Judge keep
+   * the skip because a reviewer or rehearsal run should not be made to repeat
+   * every scripted beat. Boss deaths are handled separately by restartBoss():
+   * they return to the fight checkpoint rather than replaying Act 4.
    *
    * Every skip site still swallows its input. Gating the skip without keeping
    * the return would drop an `interact` through to `gatherNearby()` in the
@@ -299,48 +304,34 @@ export class GameSession {
    */
   get canSkipCinematics() { return !this.modeConfig.competitive; }
 
+  get cinematicOwnsControl() {
+    if (this.phase === 'rearrange' || this.feedTutorial) return true;
+    if (this.phase === 'update' && (this.packIntro || this.doorScene || this.refusalScene)) return true;
+    if (this.phase === 'prologue' && this.coldOpen && !this.coldOpen.interactive) return true;
+    if (this.phase === 'boss' && (this.bossIntro || this.axeBlame || this.vnReunion || this.cinematicMoment)) return true;
+    return this.phase === 'ending' && Boolean(this.ending);
+  }
+
   handleAction(action) {
     if (this.finished) return;
-    // The rearrangement swallows every action: it is the skip control, and the
-    // player must not be buffering jumps or dashes into the start of Act 3.
-    if (this.phase === 'rearrange') { if (this.canSkipCinematics) this.skipRearrange(); return; }
-    if (this.feedTutorial) return;
-    if (action === 'jump' || action === 'confirm') { this.resetIdlePressure(); this.player.requestJump(this.touchAssist); this.events.emit('audio:play', { name: 'jump' }); }
-    if (action === 'dash' && this.player.requestDash(this.input.getHorizontal())) { this.resetIdlePressure(); this.ui.pulseHud('dash'); this.events.emit('audio:play', { name: 'dash' }); }
-    // Act 4 was missing from this list, which left the boss fight with exactly
-    // one working damage source. The melee strike and the disc were both
-    // unreachable: `checkBossStrike` waits on `isAttacking()` and nothing ever
-    // set it, and the disc branch in `checkDiscHits` was dead code. The fight
-    // was winnable only by star burst, which is meant to be the shield answer,
-    // not the whole verb set.
-    // The quick-time prompt catches the attack button before the fight does, so
-    // a press answers the prompt rather than swinging at a boss that is holding
-    // still for a cutscene.
-    if (action === 'attack' && this.cinematicMoment && pressCinematicMoment(this.cinematicMoment)) {
-      this.events.emit('audio:play', { name: 'dash' });
+
+    // Cutscenes own their controls before ordinary jump/dash/attack bindings are
+    // considered. Previously confirm triggered a jump and dash could buffer into
+    // Act 4 before the scene-specific branch ever saw the input.
+    if (this.phase === 'rearrange') {
+      if (this.canSkipCinematics) this.skipRearrange();
       return;
     }
-    const ATTACK_PHASES = ['voting', 'feed', 'boss'];
-    if (action === 'attack' && ATTACK_PHASES.includes(this.phase) && this.player.requestAttack()) {
-      this.events.emit('audio:play', { name: 'drag' });
-      // One button. The strike arc is the wind-up; the disc is the reach.
-      if (this.phase === 'feed' || this.phase === 'boss') this.throwBoomerang();
-    }
-    if (action === 'restart') this.restart();
+    if (this.feedTutorial) return;
+
     if ((action === 'interact' || action === 'confirm') && this.phase === 'ending' && this.ending) {
       if (this.canSkipCinematics) this.ending.skip();
       return;
     }
-    // The opening is skippable, like every other scripted sequence in the act.
-    // It skips to the end state rather than cancelling: the pack still has to be
-    // granted, or the player walks off without the act's verb.
     if ((action === 'interact' || action === 'confirm') && this.phase === 'update' && this.packIntro) {
       if (this.canSkipCinematics) this.packIntro.skip();
       return;
     }
-    // The door confrontation and the refusal are skippable like every other
-    // scripted sequence. `skipDoor` existed unbound for a while — the scene
-    // claimed to be skippable and no input reached it.
     if ((action === 'interact' || action === 'confirm') && this.phase === 'update' && this.doorScene) {
       if (this.canSkipCinematics) this.skipDoor();
       return;
@@ -349,31 +340,47 @@ export class GameSession {
       if (this.canSkipCinematics) this.skipRefusal();
       return;
     }
-    if (action === 'interact' && this.phase === 'update') {
-      // The crafting station takes priority over a gather when the player is
-      // standing at both, but a press that cannot craft still falls through to
-      // gathering rather than doing nothing.
-      if (this.tryCraftAxe()) return;
-      this.gatherNearby();
-      return;
-    }
-    if ((action === 'interact' || action === 'confirm') && this.phase === 'prologue' && this.coldOpen) {
+    if ((action === 'interact' || action === 'confirm') && this.phase === 'prologue' && this.coldOpen && !this.coldOpen.interactive) {
       if (this.canSkipCinematics) this.coldOpen.skip();
       return;
     }
-    // The reunion is skippable like every other scripted beat in the act, and it
-    // must be checked before the Star Burst binding or interact would fire a
-    // burst at a boss that is already dead.
     if ((action === 'interact' || action === 'confirm') && this.vnReunion) {
       if (this.canSkipCinematics) skipVnReunion(this.vnReunion);
       return;
     }
-    // The boss fight has no free special any more. The Star Burst is the scripted
-    // finisher, fired only by answering the low-rating prompt, which is caught on
-    // the attack button above.
-    if (action === 'interact' && this.currentZone === 'visual-novel' && !this.level.vnChoice) this.ui.openVisualNovelChoice();
-  }
+    // The finisher prompt is the one cinematic that accepts an attack.
+    if (action === 'attack' && this.cinematicMoment && pressCinematicMoment(this.cinematicMoment)) {
+      this.events.emit('audio:play', { name: 'dash' });
+      return;
+    }
+    if (this.cinematicOwnsControl) return;
 
+    if (action === 'jump' || action === 'confirm') {
+      this.resetIdlePressure();
+      this.player.requestJump(this.touchAssist);
+      this.events.emit('audio:play', { name: 'jump' });
+    }
+    if (action === 'dash' && this.player.requestDash(this.input.getHorizontal())) {
+      this.resetIdlePressure();
+      this.ui.pulseHud('dash');
+      this.events.emit('audio:play', { name: 'dash' });
+    }
+
+    const ATTACK_PHASES = ['voting', 'feed', 'boss'];
+    if (action === 'attack' && ATTACK_PHASES.includes(this.phase) && this.player.requestAttack()) {
+      this.events.emit('audio:play', { name: 'drag' });
+      if (this.phase === 'feed' || this.phase === 'boss') this.throwBoomerang();
+    }
+    if (action === 'restart') this.restart();
+    if (action === 'interact' && this.phase === 'update') {
+      if (this.tryCraftAxe()) return;
+      this.gatherNearby();
+      return;
+    }
+    if (action === 'interact' && this.currentZone === 'visual-novel' && !this.level.vnChoice) {
+      this.ui.openVisualNovelChoice();
+    }
+  }
 
   resetIdlePressure() {
     this.idleTime = 0;
@@ -449,6 +456,7 @@ export class GameSession {
     this.cameraY = Math.max(0, startY - 150);
     // Rivals only exist here, so the control is taught at the moment it unlocks
     // rather than relying on a line of small text in the corner.
+    this.combatUnlockBubbleSeconds = 4.6;
     this.ui.showCombatUnlock?.();
     this.narration.enqueue('votingStart', { once: true, keep: true });
     this.events.emit('audio:zone', { zone: 'final' });
@@ -469,6 +477,26 @@ export class GameSession {
   // and it rebuilds Act 1 unconditionally — so a play-test that died at the boss
   // was sent back to Upload having lost four acts of progress. Winning still
   // restarts the whole run, which is the right shape for a high-score game.
+  restartBoss() {
+    const checkpoint = this.bossEntryCheckpoint;
+    if (!checkpoint) return false;
+    this.events.emit('audio:narration-stop');
+    this.narration.reset();
+    this.score = new ScoreSystem(checkpoint.scoreState, this.modeConfig);
+    this.player.ratings = Math.max(1, Number(checkpoint.ratings) || this.modeConfig.ratings);
+    this.hasStarBurst = checkpoint.hasStarBurst !== false;
+    this.hasBoomerang = checkpoint.hasBoomerang !== false;
+    if (checkpoint.vnChoice !== undefined) this.level.vnChoice = checkpoint.vnChoice;
+    this.hitGrace = 0;
+    this.lostStars.length = 0;
+    this.finished = false;
+    this.result = null;
+    this.startBossAct({ retry: true });
+    this.ui.closeOverlay();
+    this.persistRun();
+    return true;
+  }
+
   restartAct4() {
     // Roll the run score back to the act's entry total. Without this a player
     // could bank Act 4's points, die, retry, and bank them again on a ranked
@@ -484,12 +512,15 @@ export class GameSession {
   }
 
   restart() {
-    // Act 4's phases. A loss anywhere inside the act retries the act; a win
-    // falls through to the full-run restart below.
-    const ACT4_PHASES = ['update', 'prologue', 'boss'];
-    const lostInAct4 = this.result?.boss
-      ? this.result.won === false
-      : ACT4_PHASES.includes(this.phase);
+    // A boss loss retries the fight itself. The pre-boss fake update and its
+    // cinematics have already been completed and are not a death penalty.
+    if (this.result?.boss && this.result.won === false && this.bossEntryCheckpoint) {
+      this.restartBoss();
+      return;
+    }
+    // A loss before the boss still retries Act 4 from its own entry.
+    const ACT4_PHASES = ['update', 'prologue'];
+    const lostInAct4 = ACT4_PHASES.includes(this.phase);
     // The guard on the snapshot keeps direct-entry routes that never ran the
     // update slice (judge access straight to the fight) on the old behaviour
     // rather than retrying into a slice they never played.
@@ -623,7 +654,10 @@ export class GameSession {
   }
 
   stepSimulation(delta) {
-    if (this.phase === 'voting') this.votingTime += delta;
+    if (this.phase === 'voting') {
+      this.votingTime += delta;
+      this.combatUnlockBubbleSeconds = Math.max(0, this.combatUnlockBubbleSeconds - delta);
+    }
     else this.time += delta;
     if (this.phase === 'climb' || this.phase === 'voting') this.updateGhost(delta);
     this.hitGrace = Math.max(0, this.hitGrace - delta);
@@ -1592,6 +1626,7 @@ export class GameSession {
     // a retry re-captures the same restored value, so repeated attempts stay
     // anchored to one number instead of ratcheting.
     this.act4EntryScore = this.score.snapshot();
+    this.bossEntryCheckpoint = null;
     this.phase = 'update';
     this.finished = false;
     this.result = null;
@@ -1650,6 +1685,17 @@ export class GameSession {
     // call. updatePackIntro nulls the scene itself once it is done.
     if (this.packIntro) {
       this.updatePackIntro(delta);
+      return;
+    }
+    // Once a cinematic has begun it is serviced before any ordinary physics or
+    // held-input polling. The old order applied one movement/jump frame first,
+    // which let a player walk the ZIP out of its authored shot every frame.
+    if (this.doorScene) {
+      this.updateDoorScene(delta);
+      return;
+    }
+    if (this.refusalScene) {
+      this.updateRefusal(delta);
       return;
     }
 
@@ -1782,13 +1828,18 @@ export class GameSession {
   updateRefusal(delta) {
     const scene = this.refusalScene;
     scene.update(delta);
+    this.player.x = scene.playerX;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.jumpBuffer = 0;
+    this.player.dashTimer = 0;
 
     const spoken = this.refusalNarrated;
     const at = (seconds, key) => scene.time > seconds && !spoken[key] && (spoken[key] = true);
     // Beat edges mirror RefusalScene's NARRATION_WINDOWS; `verify:pacing` holds
     // the two in agreement.
-    if (at(REFUSAL_BEATS.oneMore, 'coldOpenOneMore')) this.narration.play('coldOpenOneMore', { now: this.narrationClock, priority: true });
-    if (at(REFUSAL_BEATS.claimCredit, 'packDiscard')) this.narration.play('packDiscard', { now: this.narrationClock, priority: true });
+    if (at(REFUSAL_BEATS.oneMore, 'coldOpenOneMore')) this.narration.playSequence('coldOpenOneMore');
+    if (at(REFUSAL_BEATS.claimCredit, 'packDiscard')) this.narration.playSequence('packDiscard');
     // The fake update's theme stops the instant the backpack leaves the ZIP's
     // hand, so the collapse plays in silence.
     if (at(REFUSAL_BEATS.discard, 'musicCut')) this.events.emit('audio:stop');
@@ -1826,7 +1877,7 @@ export class GameSession {
 
     if (scene.time > PACK_INTRO_BEATS.offer && !this.packIntroSpoke) {
       this.packIntroSpoke = true;
-      this.narration.play('packOffer', { now: this.narrationClock, priority: true });
+      this.narration.playSequence('packOffer');
     }
 
     // The scene owns the position for its whole length, so the pose is driven
@@ -1919,19 +1970,23 @@ export class GameSession {
     advanceDoorScene(scene, delta);
     // The ZIP holds the accusation until the door is gone, then drops the arm.
     this.player.posedState = isPointing(scene) ? 'point' : null;
+    this.player.x = BENCH_X - 190;
     this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.jumpBuffer = 0;
+    this.player.dashTimer = 0;
 
     if (!scene.spoke.refusal && scene.time >= DOOR_BEATS.refusal) {
       scene.spoke.refusal = true;
-      this.narration.play('doorRefusal', { now: this.narrationClock, priority: true });
+      this.narration.playSequence('doorRefusal');
     }
     if (!scene.spoke.relent && scene.time >= DOOR_BEATS.relent) {
       scene.spoke.relent = true;
-      this.narration.play('doorDelete', { now: this.narrationClock, priority: true });
+      this.narration.playSequence('doorDelete');
     }
     if (!scene.spoke.gone && scene.time >= DOOR_BEATS.goneTalk) {
       scene.spoke.gone = true;
-      this.narration.play('doorGone', { now: this.narrationClock, priority: true });
+      this.narration.playSequence('doorGone');
     }
     if (scene.doorRemoved && !this.doorDeleteSounded) {
       this.doorDeleteSounded = true;
@@ -2201,7 +2256,16 @@ export class GameSession {
     }
   }
 
-  startBossAct() {
+  startBossAct({ retry = false } = {}) {
+    if (!retry) {
+      this.bossEntryCheckpoint = {
+        scoreState: this.score.snapshot(),
+        ratings: this.player.ratings,
+        hasStarBurst: this.hasStarBurst !== false,
+        hasBoomerang: true,
+        vnChoice: this.level?.vnChoice ?? null,
+      };
+    }
     this.rearrange = null;
     this.coldOpen = null;
     this.slice = null;
@@ -2230,12 +2294,13 @@ export class GameSession {
     this.boomerang = null;
     // The fight opens as a character entrance rather than a spawn. Bars stay
     // shut for the introduction and retract when the fight actually starts.
-    this.bossIntro = { seconds: BOSS_INTRO_SECONDS, carded: false, spoke: false };
+    this.bossIntro = retry ? null : { seconds: BOSS_INTRO_SECONDS, carded: false, spoke: false };
     this.cinematicMoment = null;
     this.finisherDone = false;
     this.finisherRecovers = 0;
     this.vnReunion = null;
-    this.letterbox.close();
+    if (retry) this.letterbox.open();
+    else this.letterbox.close();
     this.storyPhaseCarded = {};
     this.player.worldWidth = 1280;
     this.player.respawn(180, ARENA_FLOOR_Y - 92);
@@ -2256,9 +2321,9 @@ export class GameSession {
     this.ui.clearInteraction();
     this.ui.closeOverlay();
     this.narration.reset();
-    this.narration.enqueue('boss', { once: true, keep: true });
+    if (!retry) this.narration.enqueue('boss', { once: true, keep: true });
     this.events.emit('audio:zone', { zone: 'boss' });
-    this.ui.showZoneBanner(this.arena.boss.name);
+    this.ui.showZoneBanner(retry ? `RETRY · ${this.arena.boss.name}` : this.arena.boss.name);
   }
 
   bossCollidables() {
@@ -2468,7 +2533,7 @@ export class GameSession {
     advanceAxeBlame(scene, delta);
     if (!scene.spoke && scene.time >= AXE_BLAME_BEATS.reply) {
       scene.spoke = true;
-      this.narration.play('axeBlame', { now: this.narrationClock, priority: true });
+      this.narration.playSequence('axeBlame');
     }
     // The boss waits. Its attack timer is held rather than reset so the fight
     // resumes on the same rhythm it paused on.
@@ -2846,9 +2911,9 @@ export class GameSession {
     // Named literally, for the same reason as the cold open above.
     const spoken = this.endingSpoken;
     const at = (seconds, key) => scene.time > seconds && !spoken[key] && (spoken[key] = true);
-    if (at(6.6, 'endingWon')) this.narration.play('endingWon', { now: this.narrationClock, priority: true });
-    if (at(11.0, 'endingHold')) this.narration.play('endingHold', { now: this.narrationClock, priority: true });
-    if (at(17.4, 'endingTwist')) this.narration.play('endingTwist', { now: this.narrationClock, priority: true });
+    if (at(4.6, 'endingWon')) this.narration.play('endingWon', { now: this.narrationClock, priority: true });
+    if (at(9.1, 'endingHold')) this.narration.play('endingHold', { now: this.narrationClock, priority: true });
+    if (at(13.4, 'endingTwist')) this.narration.playSequence('endingTwist');
 
     if (scene.done) {
       this.ending = null;

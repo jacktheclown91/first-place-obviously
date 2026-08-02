@@ -36,12 +36,12 @@ import { clamp01 } from './MathUtils.js';
 // pointer choreography rides INSIDE the delete window as fractions of it, so
 // the click still lands on the word "Delete" whatever length the take is. The
 // estimate-sized table held these beats twice as far apart as the audio needed.
-const REFUSAL_START = 4.2;
+const REFUSAL_START = 2.7;
 const REFUSAL_SPEECH = groupSpeechSeconds('doorRefusal');
-const RELENT = REFUSAL_START + REFUSAL_SPEECH + 1.6;
+const RELENT = REFUSAL_START + REFUSAL_SPEECH + 1.7;
 // The pointer needs a minimum span to read as deliberate: entering, crossing,
 // right-clicking, walking a menu. Faster than ~6s it reads as a glitch.
-const DELETE_SPAN = Math.max(groupSpeechSeconds('doorDelete') + 1.6, 6.0);
+const DELETE_SPAN = Math.max(groupSpeechSeconds('doorDelete') + 0.9, 5.0);
 const GONE_TALK = RELENT + DELETE_SPAN;
 const GONE_SPEECH = groupSpeechSeconds('doorGone');
 
@@ -49,8 +49,8 @@ const BEATS = Object.freeze({
   // The ZIP stops, turns out of the world, and points. Held long enough to
   // register as a character doing something deliberate, not a stumble.
   turn: 0.6,
-  bubbleOne: 1.1,
-  bubbleTwo: 2.6,
+  bubbleOne: 0.8,
+  bubbleTwo: 1.8,
   refusal: REFUSAL_START,
   relent: RELENT,
   pointerEnter: RELENT + DELETE_SPAN * 0.14,
@@ -64,7 +64,7 @@ const BEATS = Object.freeze({
   doorGone: RELENT + DELETE_SPAN * 0.78,
   pointerLeave: RELENT + DELETE_SPAN * 0.9,
   goneTalk: GONE_TALK,
-  done: GONE_TALK + GONE_SPEECH + 1.6,
+  done: GONE_TALK + GONE_SPEECH + 1.0,
 });
 
 /**

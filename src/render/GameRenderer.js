@@ -314,6 +314,9 @@ export class GameRenderer {
       this.effects.drawAttackArc(ctx, state.player, 1 - state.player.attackTimer / 0.22);
     }
     this.character.draw(ctx, state.player, worldTime, pressureDistance, Boolean(state.saves?.state?.game?.completions));
+    if (state.phase === 'voting' && state.combatUnlockBubbleSeconds > 0) {
+      this.effects.drawPlayerSpeechBubble(ctx, state.player, 'I can attack now!');
+    }
     // Health where the player is actually looking, rather than only in the HUD.
     this.effects.drawRatingPips(ctx, state.player, state.player.ratings, worldTime);
     this.effects.drawLostStars(ctx, state.lostStars);
