@@ -216,6 +216,7 @@ export class GameSession {
       onPreload: (ids) => this.events.emit('audio:narration-preload', { ids }),
       indexes: this.saves?.state?.game?.narrationVariants ?? null,
     });
+    this.narration.setContext(this.currentZone);
     // Act 4's cinematic framing. Owned by the session rather than by a scene
     // because the bars outlive any single scene: they carry from the rejection
     // into the boss fight, and they have to answer to whoever holds control.
@@ -241,11 +242,22 @@ export class GameSession {
     } else {
       // A run opens on exactly one line. The starting zone's own intro is held
       // back until the player has climbed a little way into it.
-      this.narration.enqueue('start', { once: true, keep: true });
+      this.narration.enqueue('start', {
+        once: true,
+        scope: 'climb',
+        kind: 'opening',
+        expiresIn: 12,
+        replaceKey: 'climb-opening',
+      });
       this.events.emit('audio:zone', { zone: this.currentZone });
     }
     this.ui.updateGameHud(this.snapshot());
     if (!votingOnly && this.currentZone === 'visual-novel' && !this.level.vnChoice) {
+      // Practice can begin directly in the office. Queue its actual zone cue now;
+      // waiting for 400px of movement would deadlock behind the choice overlay.
+      this.startZoneIntroPending = false;
+      this.prepareVisualNovelNarration();
+      this.queueClimbZoneIntro('visual-novel');
       this.ui.document.defaultView.setTimeout(() => this.ui.openVisualNovelChoice(), 350);
     }
   }
@@ -288,6 +300,65 @@ export class GameSession {
     } else if (!this.ghostData) {
       this.ghostData = this.ghosts?.load(CLIMB_GHOST) ?? null;
     }
+  }
+
+
+  stopNarrationAudio(id) {
+    if (!id) return;
+    this.events.emit('audio:narration-stop');
+    // Subtitle-only cues have no AudioManager voice to emit an end event. End
+    // the matching UI line explicitly so a cancelled stale cue disappears now.
+    this.events.emit('audio:narration-end', { id, stopped: true, source: 'director-context' });
+  }
+
+  queueClimbZoneIntro(zone) {
+    return this.narration.enqueue(zone, {
+      once: true,
+      context: zone,
+      scope: 'climb',
+      kind: 'zone-intro',
+      expiresIn: 10,
+      replaceKey: 'climb-zone-intro',
+    });
+  }
+
+  queueClimbReaction(group, { once = false, priority = false, expiresIn = 5, replaceKey = null } = {}) {
+    const options = {
+      once,
+      context: this.currentZone,
+      scope: 'climb',
+      kind: 'reaction',
+      expiresIn,
+      replaceKey,
+    };
+    if (priority) return this.narration.play(group, { ...options, now: this.narrationClock, priority: true });
+    return this.narration.enqueue(group, options);
+  }
+
+  prepareVisualNovelNarration() {
+    // The choice scene is a context boundary. Old upload/thumbnail/number jokes
+    // are no longer true once the player is standing in the office, so discard
+    // them instead of letting the queue narrate history over the conversation.
+    this.narration.clearQueue((entry) => entry.scope === 'climb' && !entry.critical);
+    const interrupted = this.narration.cancelCurrent(
+      (line) => line.scope === 'climb' && !line.critical,
+    );
+    this.stopNarrationAudio(interrupted);
+    this.narration.setContext('visual-novel');
+  }
+
+  enterClimbNarrationZone(zone, previous) {
+    if (zone === 'visual-novel') {
+      this.prepareVisualNovelNarration();
+      return;
+    }
+    // A response to the Visual Novel choice belongs to the completed choice and
+    // may finish while the bounce carries the player into Trend District. Do not
+    // cut an already-started office line; only discard an intro that never began.
+    const interrupted = this.narration.setContext(zone, {
+      interruptStale: previous !== 'visual-novel',
+    });
+    this.stopNarrationAudio(interrupted);
   }
 
   /**
@@ -704,12 +775,12 @@ export class GameSession {
       this.idleFloodTriggered = true;
       // Ambient, not priority: standing-still commentary should never talk over
       // a zone intro or a recorded line that is still playing.
-      this.narration.play('idle', { now: this.narrationClock });
+      this.queueClimbReaction('idle', { expiresIn: 4, replaceKey: 'idle-reaction' });
     }
 
     if (this.startZoneIntroPending && this.runStartY - this.player.y > 400) {
       this.startZoneIntroPending = false;
-      this.narration.enqueue(this.currentZone, { once: true, keep: true });
+      this.queueClimbZoneIntro(this.currentZone);
     }
 
     this.score.update(delta);
@@ -757,7 +828,7 @@ export class GameSession {
     this.ghostPlayback = { x: a.x + (b.x - a.x) * mix, y: a.y + (b.y - a.y) * mix, state: mix < .5 ? a.state : b.state, facing: mix < .5 ? a.facing : b.facing };
     if (!this.ghostNarrated && this.player.y < this.ghostPlayback.y - 80) {
       this.ghostAheadTime += delta;
-      if (this.ghostAheadTime >= 1) { this.ghostNarrated = true; this.narration.play('ghost', { now: this.narrationClock }); }
+      if (this.ghostAheadTime >= 1) { this.ghostNarrated = true; this.queueClimbReaction('ghost', { expiresIn: 5, replaceKey: 'ghost-reaction' }); }
     } else this.ghostAheadTime = 0;
   }
 
@@ -958,16 +1029,16 @@ export class GameSession {
       this.sortPins.add(platform.group);
       platform.pinned = true;
       this.level.sortPins = this.sortPins;
-      this.narration.enqueue('pin', { keep: true });
+      this.queueClimbReaction('pin', { expiresIn: 5 });
       this.events.emit('audio:play', { name: 'pin' });
     }
     if (platform.type === 'refresh-pad') {
       this.level.sortPhase += Math.PI * 0.75;
-      this.narration.enqueue('refresh', { keep: true });
+      this.queueClimbReaction('refresh', { expiresIn: 5, replaceKey: 'refresh-reaction' });
       this.events.emit('audio:play', { name: 'reorder' });
     }
     if (platform.type === 'feature-stamp' && platform.collapseTimer == null) platform.collapseTimer = (platform.collapseDelay || 1.5) * Number(this.modeConfig.collapseDelayMultiplier ?? 1);
-    if (platform.id === 'numbers-roller') { const add = this.score.score % 1000; platform.title = String((Number(platform.title || 42) + add) % 10000000).padStart(7, '0'); this.narration.play('roller', { now: this.narrationClock, priority: true }); }
+    if (platform.id === 'numbers-roller') { const add = this.score.score % 1000; platform.title = String((Number(platform.title || 42) + add) % 10000000).padStart(7, '0'); this.queueClimbReaction('roller', { priority: true, expiresIn: 4, replaceKey: 'roller-reaction' }); }
     if (platform.id === 'trends-sign-a' && !this.trendGateScored) {
       this.trendGateScored = true;
       const points = this.score.nearMiss({ id: 'opinion-gate' });
@@ -990,7 +1061,7 @@ export class GameSession {
         if (star.id === 'star-c3') {
           const ratioLift = this.level.platforms.find((platform) => platform.id === 'comments-ratio-lift');
           if (ratioLift) { ratioLift.ratioFlipped = true; ratioLift.title = '▲ 48 / ▼ 12'; }
-          this.narration.play('ratio', { now: this.narrationClock, priority: true });
+          this.queueClimbReaction('ratio', { priority: true, expiresIn: 4, replaceKey: 'ratio-reaction' });
         }
         if (this.phase === 'voting') {
           this.votingStars += 1;
@@ -1003,8 +1074,8 @@ export class GameSession {
         const points = this.score.collectStar(star);
         this.events.emit('audio:play', { name: this.score.multiplier >= 4 ? 'combo' : 'star' });
         this.ui.showFloatingScore(`+${points}`, starX, starY - this.cameraY);
-        if (this.score.stars === 1) this.narration.enqueue('firstStar', { once: true });
-        if (this.score.multiplier >= 5) this.narration.play('combo', { now: this.narrationClock });
+        if (this.score.stars === 1) this.queueClimbReaction('firstStar', { once: true, expiresIn: 5, replaceKey: 'first-star-reaction' });
+        if (this.score.multiplier >= 5) this.queueClimbReaction('combo', { expiresIn: 3, replaceKey: 'combo-reaction' });
       }
     }
   }
@@ -1168,7 +1239,7 @@ export class GameSession {
     // The score penalty existed but was invisible, so the hit read as harmless.
     const lost = scoreBefore - this.score.score;
     if (lost > 0) this.ui.showFloatingScore(`-${lost}`, this.player.x, this.player.y - this.cameraY);
-    this.narration.play('hit', { now: this.narrationClock, priority: true });
+    this.queueClimbReaction('hit', { priority: true, expiresIn: 4, replaceKey: 'hit-reaction' });
     this.events.emit('audio:play', { name: 'hit' });
     this.ui.flashDamage();
     this.persistRun();
@@ -1178,7 +1249,7 @@ export class GameSession {
     const distance = this.flood.y - (this.player.y + this.player.height);
     if (distance < 260 && !this.floodWarned) {
       this.floodWarned = true;
-      this.narration.play('flood', { now: this.narrationClock, priority: true });
+      this.queueClimbReaction('flood', { priority: true, expiresIn: 4, replaceKey: 'flood-reaction' });
       this.events.emit('audio:play', { name: 'flood' });
     }
     if (distance > 420) this.floodWarned = false;
@@ -1194,7 +1265,7 @@ export class GameSession {
     this.spawnLostStars(1);
     this.hitGrace = 2.75;
     this.flood.resetBelow(this.lastCheckpoint.y);
-    this.narration.play('hit', { now: this.narrationClock, priority: true });
+    this.queueClimbReaction('hit', { priority: true, expiresIn: 4, replaceKey: 'hit-reaction' });
     this.events.emit('audio:play', { name: 'hit' });
     this.ui.flashDamage();
     this.persistRun();
@@ -1245,7 +1316,8 @@ export class GameSession {
       this.completedZones.add(previous);
       this.score.sectionComplete(previous, Number(this.score.zoneHitCounts[previous] ?? 0) === 0);
     }
-    this.narration.enqueue(zone, { once: true, keep: true });
+    this.enterClimbNarrationZone(zone, previous);
+    this.queueClimbZoneIntro(zone);
     this.events.emit('audio:zone', { zone });
     if (zone === 'discovery') this.events.emit('audio:play', { name: 'reorder' });
     this.ui.showZoneBanner(zoneInfo.name);
@@ -1267,7 +1339,16 @@ export class GameSession {
 
   chooseVisualNovel(choice) {
     this.level.vnChoice = choice;
-    this.narration.enqueue('visualNovelChoice', { once: true, keep: true });
+    this.narration.enqueue('visualNovelChoice', {
+      once: true,
+      keep: true,
+      critical: true,
+      context: 'visual-novel',
+      scope: 'climb',
+      kind: 'visual-novel-choice',
+      gap: SCRIPT_GAP_SECONDS,
+      replaceKey: 'visual-novel-choice',
+    });
     this.ui.closeOverlay();
     // One shared layout. The old code removed a platform per answer, but love
     // and average removed the same one, so two of the three answers were
