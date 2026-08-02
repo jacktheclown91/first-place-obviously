@@ -86,7 +86,6 @@ export class BossRenderer {
 
     this.drawShockwaves(ctx, arena);
     this.drawAxes(ctx, arena);
-    if (boss && !boss.defeated && boss.taunt) this.drawTaunt(ctx, boss);
   }
 
   // The wreckage of the update the player threw away, left where it landed.
@@ -218,22 +217,29 @@ export class BossRenderer {
     }
   }
 
-  drawTaunt(ctx, boss) {
-    const text = boss.taunt;
-    const x = boss.runtimeX + boss.width / 2;
-    const y = boss.runtimeY - 26;
-    ctx.save();
-    ctx.font = '1000 18px ui-monospace, monospace';
-    const w = ctx.measureText(text).width + 34;
-    ctx.fillStyle = 'rgba(12,16,20,.9)';
-    ctx.fillRect(x - w / 2, y - 26, w, 38);
-    ctx.strokeStyle = '#f3c85b';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x - w / 2, y - 26, w, 38);
-    ctx.fillStyle = '#f3c85b';
-    ctx.textAlign = 'center';
-    ctx.fillText(text, x, y);
-    ctx.restore();
+  drawTaunt(ctx, boss, width = 1280, height = 720) {
+    if (!boss?.taunt || boss.defeated) return;
+    const sx = (boss.runtimeX ?? boss.x) + boss.width / 2;
+    const sy = (boss.runtimeY ?? boss.y) - 4;
+    this.drawBubbleAt(ctx, boss.taunt, sx, sy, { width, height, theme: 'boss' });
+  }
+
+  /**
+   * Character dialogue is a protected screen-space layer. It is drawn after
+   * shake, world texture and letterbox treatment so a required line cannot be
+   * hidden by the arena's presentation passes.
+   */
+  drawDialogueOverlay(ctx, state, width = 1280, height = 720) {
+    const boss = state.arena?.boss;
+    if (boss?.taunt && !state.bossIntro) this.drawTaunt(ctx, boss, width, height);
+    this.drawAxeBubble(ctx, state, width, height);
+    if (state.vnReunion) {
+      const bubbles = state.vnReunion.bubbles;
+      if (bubbles?.companion) this.drawBubbleAt(ctx, bubbles.companion, 830, 372, { width, height });
+      if (bubbles?.zip) {
+        this.drawBubbleAt(ctx, bubbles.zip, state.player.x + 33, state.player.y - 34, { width, height });
+      }
+    }
   }
 
   drawBoss(ctx, boss, time) {
@@ -321,13 +327,13 @@ export class BossRenderer {
    * The ZIP's bubble during the axe callback. Drawn in the arena's screen space,
    * over the fight, because the fight is paused underneath it.
    */
-  drawAxeBubble(ctx, state) {
+  drawAxeBubble(ctx, state, width = 1280, height = 720) {
     const scene = state.axeBlame;
     if (!scene) return;
     const text = axeBubbleAt(scene);
     if (!text) return;
     const player = state.player;
-    this.drawBubbleAt(ctx, text, player.x + player.width / 2, player.y - 30);
+    this.drawBubbleAt(ctx, text, player.x + player.width / 2, player.y - 30, { width, height });
   }
 
   /**
@@ -338,32 +344,37 @@ export class BossRenderer {
    * one visual language all act — at the door, mid-fight, and now here — and two
    * bubble styles would quietly undo that.
    */
-  drawBubbleAt(ctx, text, sx, sy) {
+  drawBubbleAt(ctx, text, sx, sy, { width = 1280, height = 720, theme = 'zip' } = {}) {
     ctx.save();
     ctx.font = '1000 15px ui-monospace, monospace';
-    const w = Math.max(90, ctx.measureText(text).width + 30);
+    const w = Math.min(width - 32, Math.max(90, ctx.measureText(text).width + 30));
     const h = 42;
-    const x = sx - w / 2;
-    const y = sy - h;
-    ctx.fillStyle = '#f1eadb';
-    ctx.strokeStyle = '#172126';
+    const x = Math.max(16, Math.min(width - w - 16, sx - w / 2));
+    const y = Math.max(18, Math.min(height - h - 22, sy - h));
+    const centre = x + w / 2;
+    const tail = Math.max(x + 14, Math.min(x + w - 14, sx));
+    const fill = theme === 'boss' ? '#172126' : '#f1eadb';
+    const stroke = theme === 'boss' ? '#f3c85b' : '#172126';
+    const ink = theme === 'boss' ? '#f3c85b' : '#172126';
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 9);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(sx - 9, y + h - 1);
-    ctx.lineTo(sx + 2, y + h + 13);
-    ctx.lineTo(sx + 9, y + h - 1);
+    ctx.moveTo(tail - 9, y + h - 1);
+    ctx.lineTo(tail + 2, Math.min(height - 4, y + h + 13));
+    ctx.lineTo(tail + 9, y + h - 1);
     ctx.closePath();
-    ctx.fillStyle = '#f1eadb';
+    ctx.fillStyle = fill;
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#172126';
+    ctx.fillStyle = ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, sx, y + h / 2 + 1);
+    ctx.fillText(text, centre, y + h / 2 + 1);
     ctx.restore();
   }
 

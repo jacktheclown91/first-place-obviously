@@ -189,7 +189,6 @@ export class GameRenderer {
       // The disc is the boss fight's ranged verb and the only thing that breaks
       // the shield. It was never drawn here, so a thrown disc was invisible.
       this.effects.drawBoomerang(ctx, state.boomerang);
-      this.boss.drawAxeBubble(ctx, state);
       this.effects.drawRatingPips(ctx, state.player, state.player.ratings, state.bossTime ?? 0);
       this.effects.drawLostStars(ctx, state.lostStars);
       ctx.restore();
@@ -206,16 +205,10 @@ export class GameRenderer {
       // The romance subplot, walking back in after the fight. Drawn in arena
       // space with the same renderer Act 2 used, so it is recognisably the thing
       // that followed the player around ten minutes ago.
-      if (state.vnReunion) {
-        this.companion.draw(ctx, state.vnReunion.companion);
-        const bubbles = state.vnReunion.bubbles;
-        if (bubbles?.companion) this.boss.drawBubbleAt(ctx, bubbles.companion, 830, 372);
-        if (bubbles?.zip) {
-          this.boss.drawBubbleAt(ctx, bubbles.zip, state.player.x + 33, state.player.y - 34);
-        }
-      }
+      if (state.vnReunion) this.companion.draw(ctx, state.vnReunion.companion);
       this.effects.drawTexture(ctx, zone, this.width, this.height);
       this.storyMode.drawBars(ctx, state.letterbox, this.width, this.height);
+      this.boss.drawDialogueOverlay(ctx, state, this.width, this.height);
       // The quick-time prompt sits inside the bars, above the cards.
       if (state.cinematicMoment) {
         this.storyMode.drawCinematicMoment(

@@ -24,12 +24,17 @@ export const AXE_TAUNT = 'DID YOU EVEN CRAFT THE AXE?';
 // from the actual recordings, so the fight is held for exactly as long as the
 // narrator needs and not the estimate's worth of extra dead air. The scene sits
 // mid-boss-fight — every wasted second here is a second of stalled combat.
+const REPLY_AT = 3.9;
+const DONE_AT = REPLY_AT + groupSpeechSeconds('axeBlame') + 0.9;
 const BEATS = Object.freeze({
   turn: 0.25,
-  bubble: 0.6,
-  reply: 2.4,
-  bubbleEnd: 3.4,
-  done: 2.4 + groupSpeechSeconds('axeBlame') + 1.3,
+  // Let the boss's question land first, then hold the ZIP's answer while the
+  // narrator responds. The old 0.6–3.4s window vanished for most of the held
+  // scene, leaving seven silent-looking seconds in the middle of the fight.
+  bubble: 1.75,
+  reply: REPLY_AT,
+  bubbleEnd: DONE_AT - 0.55,
+  done: DONE_AT,
 });
 
 export const AXE_BLAME_SECONDS = BEATS.done;

@@ -1739,7 +1739,12 @@ export class GameSession {
     this.burst = 0;
     this.player.worldWidth = this.slice.length;
     this.player.respawn(120, SLICE_GROUND_Y - 92);
-    this.player.ratings = Math.max(1, Number(this.player.ratings) || 3);
+    // Act 4 is a new act, not a continuation of whatever health survived the
+    // feed. Every run enters the update with the full allowance for its mode.
+    this.player.ratings = Math.max(1, Number(this.modeConfig.ratings) || 3);
+    this.hitGrace = 0;
+    this.lostStars.length = 0;
+    this.player.stun = 0;
     this.cameraX = 0;
     this.cameraY = 0;
     this.ui.clearInteraction();
@@ -1864,6 +1869,14 @@ export class GameSession {
         .filter((item) => item.y <= SLICE_GROUND_Y && item.x <= this.player.x)
         .sort((a, b) => b.x - a.x)[0] ?? slice.platforms[0];
       this.player.respawn(landing.x + 60, landing.y - 92);
+      // A traversal fall is a reset, not a permanent health tax. The previous
+      // build respawned the ZIP while preserving the broken rating count, so a
+      // player could reach the boss already doomed. Restore the act allowance
+      // and clear all transient damage state with the position reset.
+      this.player.ratings = Math.max(1, Number(this.modeConfig.ratings) || 3);
+      this.hitGrace = 0;
+      this.lostStars.length = 0;
+      this.player.stun = 0;
       this.events.emit('audio:play', { name: 'hit' });
     }
 
@@ -2338,10 +2351,18 @@ export class GameSession {
   }
 
   startBossAct({ retry = false } = {}) {
+    const fullRatings = Math.max(1, Number(this.modeConfig.ratings) || 3);
+    // The boss is a checkpointed encounter. Entering it and retrying it both
+    // begin from the same full allowance instead of snapshotting damage carried
+    // in from the fake update or the previous attempt.
+    this.player.ratings = fullRatings;
+    this.hitGrace = 0;
+    this.lostStars.length = 0;
+    this.player.stun = 0;
     if (!retry) {
       this.bossEntryCheckpoint = {
         scoreState: this.score.snapshot(),
-        ratings: this.player.ratings,
+        ratings: fullRatings,
         hasStarBurst: this.hasStarBurst !== false,
         hasBoomerang: true,
         vnChoice: this.level?.vnChoice ?? null,
@@ -2385,7 +2406,7 @@ export class GameSession {
     this.storyPhaseCarded = {};
     this.player.worldWidth = 1280;
     this.player.respawn(180, ARENA_FLOOR_Y - 92);
-    this.player.ratings = Math.max(1, Number(this.player.ratings) || 3);
+    this.player.ratings = fullRatings;
     // The fight races its own ghost, on its own key, timed by its own clock.
     // The update slice deliberately has none: it is a walk through a joke, not a
     // skill test, and its 3600px space would need its own bounds for nothing.
@@ -2403,6 +2424,7 @@ export class GameSession {
     this.ui.closeOverlay();
     this.narration.reset();
     if (!retry) this.narration.enqueue('boss', { once: true, keep: true });
+    else this.speakTaunt(this.arena.boss, 'positive', 0, 4.2);
     this.events.emit('audio:zone', { zone: 'boss' });
     this.ui.showZoneBanner(retry ? `RETRY · ${this.arena.boss.name}` : this.arena.boss.name);
   }
@@ -2446,6 +2468,7 @@ export class GameSession {
         this.bossIntro = null;
         // Control returns, so the bars go. They are never held over live play.
         this.letterbox.open();
+        this.speakTaunt(this.arena.boss, 'positive', 0, 4.2);
       }
       return;
     }
@@ -2535,7 +2558,7 @@ export class GameSession {
     target.shielded = true;
     target.shieldHits = 0;
     target.attackTimer = 0.9;
-    this.speakTaunt(target, 'acclaim');
+    this.speakTaunt(target, 'acclaim', 0, 4.4);
     this.score.addEvent('boss-phase', BOSS_PHASE_SCORE, { phase: 'acclaim' });
     this.events.emit('audio:play', { name: 'stamp' });
     this.ui.showZoneBanner('CRITICAL ACCLAIM');
@@ -2550,7 +2573,7 @@ export class GameSession {
     for (const item of this.arena.platforms) {
       if (item.breakable) item.active = false;
     }
-    this.speakTaunt(target, 'desperate');
+    this.speakTaunt(target, 'desperate', 0, 4.2);
     this.score.addEvent('boss-phase', BOSS_PHASE_SCORE, { phase: 'desperate' });
     this.ui.showZoneBanner('DESPERATE');
     this.narration.play('bossDesperate', { now: this.narrationClock, priority: true });
@@ -2578,15 +2601,19 @@ export class GameSession {
     }
   }
 
-  speakTaunt(target, phaseId) {
+  speakTaunt(target, phaseId, lineIndex = 0, seconds = 3.8) {
     const pool = TAUNTS[phaseId] ?? [];
-    if (!pool.length) return;
-    target.taunt = pool[Math.min(pool.length - 1, target.comboStep % pool.length)];
-    target.tauntTimer = 2.6;
+    if (!pool.length) return false;
+    const index = Math.max(0, Math.min(pool.length - 1, Number(lineIndex) || 0));
+    target.taunt = pool[index];
+    target.tauntTimer = Math.max(2.6, Number(seconds) || 3.8);
+    target.tauntHistory ??= [];
+    if (!target.tauntHistory.includes(target.taunt)) target.tauntHistory.push(target.taunt);
     // The axe taunt is the one line in the fight that lands on the narrator
     // rather than the player, so the ZIP stops fighting and says so. Everything
     // else the boss says is just trash talk.
     if (target.taunt === AXE_TAUNT && !this.axeBlame) this.startAxeBlame();
+    return true;
   }
 
   /**
@@ -2622,6 +2649,10 @@ export class GameSession {
     if (scene.finished) {
       this.axeBlame = null;
       this.player.poseAt(null);
+      // The question belonged to the held exchange; do not let it float over
+      // resumed combat after the ZIP and narrator have answered it.
+      this.arena.boss.taunt = null;
+      this.arena.boss.tauntTimer = 0;
     }
   }
 
@@ -2732,7 +2763,10 @@ export class GameSession {
       // The axe from the recipe the player abandoned, thrown back at them.
       const direction = (this.player.x + this.player.width / 2) < cx ? -1 : 1;
       this.arena.axes.push({ x: cx, y: cy - 40, vx: direction * 330, vy: -120, spin: 0, life: 4 });
-      this.speakTaunt(target, 'desperate');
+      if (!target.desperateFollowupShown) {
+        target.desperateFollowupShown = true;
+        this.speakTaunt(target, 'desperate', 1, 4.2);
+      }
       this.events.emit('audio:play', { name: 'dash' });
     }
   }
@@ -2824,6 +2858,13 @@ export class GameSession {
       if (source === 'disc') {
         target.shieldHits = (target.shieldHits ?? 0) + 1;
         this.events.emit('audio:play', { name: 'bounce' });
+        // The axe question is an authored fight beat, not a parity accident in a
+        // rotating pool. It lands on the second shield chip, before the third
+        // breaks the shield, so every ordinary fight gets the complete callback.
+        if (target.shieldHits === 2 && !target.axeTauntShown) {
+          target.axeTauntShown = true;
+          this.speakTaunt(target, 'acclaim', 1, 8.0);
+        }
         if (target.shieldHits >= SHIELD_DISC_HITS) this.breakShield(target);
         else this.ui.showZoneBanner(`ACCLAIM HOLDING (${target.shieldHits}/${SHIELD_DISC_HITS})`);
       } else {

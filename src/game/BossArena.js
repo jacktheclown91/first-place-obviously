@@ -116,6 +116,9 @@ export function createBossArena() {
       phase: 0,
       taunt: null,
       tauntTimer: 0,
+      tauntHistory: [],
+      axeTauntShown: false,
+      desperateFollowupShown: false,
       defeated: false,
     },
     // The wreckage of the abandoned update, left where it landed.
