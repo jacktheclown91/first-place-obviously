@@ -16,6 +16,15 @@ const formatRunTime = (seconds) => {
 const formatNumber = (value) => Math.round(Number(value) || 0).toLocaleString('en-US');
 
 import { MenuMascot } from './MenuMascot.js';
+import { RECORDING_SECTIONS, RECORDING_TOTAL, heardFromCursors } from '../data/narration-landmarks.js';
+import { bestJamScore, neighbours, placementFor, standings, JAM_ENTRIES } from '../game/JamBoard.js';
+import { currentStreak, dailyRecord, themeForDay } from '../game/DailyJam.js';
+
+const RECORDED_IDS = new Set(RECORDING_SECTIONS.flatMap((section) => section.cues.map((cue) => cue.id)));
+/** Recorded lines this save has heard. Subtitle-only lines are not counted. */
+function heardRecordings(game = {}) {
+  return new Set((game.heardLines ?? heardFromCursors(game.narrationVariants)).filter((id) => RECORDED_IDS.has(id)));
+}
 
 export class UiShell {
   constructor({ documentRef, config, events }) {
@@ -127,6 +136,11 @@ export class UiShell {
     this.touchControls?.setPlaying(false);
     const game = lastSave?.game ?? {};
     const remixUnlocked = Number(game.votingCompletions ?? 0) > 0;
+    const theme = themeForDay();
+    const today = dailyRecord(game);
+    const streak = currentStreak(game);
+    const heard = heardRecordings(game).size;
+    const jamBest = bestJamScore(game);
     this.screenRoot.innerHTML = `
       <section class="menu-board" data-screen="menu" aria-label="First Place, Obviously main menu">
         <div class="board-cord cord-a" aria-hidden="true"></div>
@@ -141,16 +155,26 @@ export class UiShell {
           <div class="submitted-stamp">SUBMITTED<br>JUST NOW</div>
         </article>
 
-        <nav class="menu-stickers ${game.votingUnlocked ? 'has-voting' : ''} ${remixUnlocked ? 'has-remix' : ''}" aria-label="Main menu">
+        <nav class="menu-stack" aria-label="Main menu">
           <button class="start-sticker" data-action="new-session"><b>START CLIMB</b><small>Begin at rank #1061</small></button>
-          <button class="rated-ticket" data-action="rated-session"><b>RATED RUN</b><small>1 RATING · DOUBLE STAR VALUE · FAST COMBO DECAY</small></button>
-          ${(game.votingUnlocked || remixUnlocked) ? `<div class="postgame-enclosures"><span>POSTGAME ENCLOSURES</span>${game.votingUnlocked ? '<button class="defend-ticket" data-action="defend-placement"><b>DEFEND PLACEMENT</b><small>THE VOTING PERIOD IS STILL OPEN</small></button>' : ''}${remixUnlocked ? '<button class="remix-ticket" data-action="remix-session"><b>SEASON 2</b><small>SAME CLIMB · FASTER MISTAKES · BIGGER NUMBERS</small></button>' : ''}</div>` : ''}
-          <button class="note-button note-continue" data-action="continue" ${hasSave ? '' : 'disabled'}><b>Continue Practice</b><small>${hasSave ? 'Resume the last checkpoint' : 'Available after a checkpoint'}</small></button>
-          <button class="note-button note-practice" data-action="practice-open"><b>Practice Zones</b><small>Rehearse spontaneous excellence</small></button>
-          <button class="note-button note-score" data-action="scoreboard-open"><b>Scoreboard</b><small>Verified by this device</small></button>
-          <button class="tiny-tab tab-settings" data-action="settings-open">Settings</button>
-          <button class="tiny-tab tab-credits" data-action="credits-open">Credits</button>
-          <button class="tiny-tab tab-preserve" data-action="end-of-life-open">Preservation</button>
+          <div class="menu-row">
+            <button class="rated-ticket" data-action="rated-session"><b>Rated Run</b><small>One rating. Stars pay double. Combos die fast.</small></button>
+            <button class="daily-ticket" data-action="daily-session"><b>Today's Theme</b><small>${this.escape(theme.name)}</small><i>${today.best ? `Best today ${formatNumber(today.best)}` : 'Not climbed yet'}${streak > 1 ? ` · ${streak} days running` : ''}</i></button>
+          </div>
+          ${(game.votingUnlocked || remixUnlocked) ? `<div class="menu-row">${game.votingUnlocked ? '<button class="defend-ticket" data-action="defend-placement"><b>Defend #1</b><small>The voting period is still open</small></button>' : ''}${remixUnlocked ? '<button class="remix-ticket" data-action="remix-session"><b>Season 2</b><small>Same climb, faster mistakes</small></button>' : ''}</div>` : ''}
+          <div class="menu-row">
+            <button class="note-button" data-action="continue" ${hasSave ? '' : 'disabled'}><b>Continue</b><small>${hasSave ? 'Practice from the last checkpoint' : 'No checkpoint yet'}</small></button>
+            <button class="note-button note-practice" data-action="practice-open"><b>Practice</b><small>Jump in anywhere</small></button>
+          </div>
+          <div class="menu-row">
+            <button class="note-button note-score" data-action="scoreboard-open"><b>Scoreboard</b><small>${jamBest ? `#${placementFor(jamBest)} of ${JAM_ENTRIES.length + 1} in the jam` : 'Verified by this device'}</small></button>
+            <button class="note-button note-tapes" data-action="recordings-open"><b>Recordings</b><small>${heard} of ${RECORDING_TOTAL} lines heard</small></button>
+          </div>
+          <div class="menu-row menu-tabs">
+            <button class="tiny-tab" data-action="settings-open">Settings</button>
+            <button class="tiny-tab" data-action="credits-open">Credits</button>
+            <button class="tiny-tab" data-action="end-of-life-open">Preservation</button>
+          </div>
         </nav>
 
         <aside class="record-slip physical-paper" aria-label="Local score summary">
@@ -194,20 +218,22 @@ export class UiShell {
       <section class="game-shell" data-screen="runtime" data-zone="${this.escape(startZone)}">
         <div class="rank-strip" aria-label="Run status">
           <div class="rank-plate"><small id="hud-rank-label">RANK</small><strong id="hud-rank">#1061</strong></div>
-          <div class="run-classification"><span id="hud-practice">${mode === 'voting' ? 'VOTING' : mode === 'rated' ? 'RATED' : mode === 'remix' ? 'SEASON 2' : mode === 'practice' ? 'PRACTICE' : 'CLEAN'}</span><i id="hud-pins"></i><b id="hud-timer" class="hud-timer ${settings.showRunTimer === false ? 'hidden' : ''}">00:00.00</b></div>
+          <div class="run-classification"><span id="hud-practice">${mode === 'voting' ? 'VOTING' : mode === 'rated' ? 'RATED' : mode === 'remix' ? 'SEASON 2' : mode === 'daily' ? "TODAY'S THEME" : mode === 'practice' ? 'PRACTICE' : 'CLEAN'}</span><i id="hud-pins"></i><b id="hud-timer" class="hud-timer ${settings.showRunTimer === false ? 'hidden' : ''}">00:00.00</b></div>
           <div class="score-plate"><small>SCORE</small><strong id="hud-score">0</strong><b id="hud-multiplier">x1.0</b></div>
           <div class="rating-stickers" id="hud-ratings" aria-label="Ratings remaining">★ ★ ★</div>
+          <div class="rating-need hidden" id="hud-rating-need"></div>
         </div>
         <div class="game-frame" id="game-frame">
           <canvas id="game-canvas" aria-label="Vertical platform runner game" tabindex="0"></canvas>
           <div id="zone-banner" class="zone-banner hidden"></div>
+          <div id="jam-chip" class="jam-chip hidden"><small id="jam-chip-label">NEXT TO PASS</small><b id="jam-chip-title"></b><span id="jam-chip-score"></span><i><u id="jam-chip-bar"></u></i></div>
           <div id="narration-box" class="subtitle-strip" aria-live="polite"><span>THE GAME</span><p id="narration-text">Run. Jump. Collect stars. Try to look finished.</p></div>
           <div id="run-hint" class="run-hint">A/D MOVE · SPACE JUMP · SHIFT DASH · ESC PAUSE</div>
           <div id="floating-layer" class="floating-layer" aria-hidden="true"></div>
           <div id="interaction-layer" class="interaction-layer"></div>
           <div id="damage-flash" class="damage-flash" aria-hidden="true"></div>
           <div class="corner-tools">
-            <button data-action="save" aria-label="Save checkpoint" ${mode === 'rated' || mode === 'voting' || mode === 'remix' ? `disabled title="${mode === 'voting' ? 'Voting attempts restart from the unlocked menu ticket' : mode === 'remix' ? 'Season 2 uses in-run checkpoints but no persistent Continue save' : 'Rated runs have no checkpoints'}"` : ''}>${mode === 'rated' || mode === 'voting' || mode === 'remix' ? 'NO SAVE' : 'SAVE'}</button>
+            <button data-action="save" aria-label="Save checkpoint" ${['rated', 'voting', 'remix', 'daily'].includes(mode) ? `disabled title="${mode === 'voting' ? 'Voting attempts restart from the unlocked menu ticket' : ['remix', 'daily'].includes(mode) ? 'This run keeps its checkpoints but cannot be continued later' : 'Rated runs have no checkpoints'}"` : ''}>${['rated', 'voting', 'remix', 'daily'].includes(mode) ? 'NO SAVE' : 'SAVE'}</button>
             <button class="fullscreen-tool" data-action="fullscreen" aria-label="Enter or exit fullscreen">FULLSCREEN</button>
             <button data-action="pause" aria-label="Pause">PAUSE</button>
           </div>
@@ -240,11 +266,21 @@ export class UiShell {
     const rankLabel = this.document.querySelector('#hud-rank-label');
     if (rankLabel) rankLabel.textContent = inFeed ? 'FEED' : state.mode === 'voting' ? 'PROJECTED RANK' : 'RANK';
     const classification = this.document.querySelector('#hud-practice');
-    if (classification) classification.textContent = inFeed ? `TRENDING · ${state.feedCleared ?? 0}/${state.feedRivalTotal ?? 0}` : state.mode === 'voting' ? `VOTING · ${state.votingStars ?? 0}/${state.votingStarTotal ?? 0}` : state.mode === 'rated' ? 'RATED' : state.mode === 'remix' ? 'SEASON 2' : state.practice ? 'PRACTICE' : 'CLEAN';
+    if (classification) classification.textContent = inFeed ? `TRENDING · ${state.feedCleared ?? 0}/${state.feedRivalTotal ?? 0}` : state.mode === 'voting' ? `VOTING · ${state.votingStars ?? 0}/${state.votingStarTotal ?? 0}` : state.mode === 'rated' ? 'RATED' : state.mode === 'remix' ? 'SEASON 2' : state.mode === 'daily' ? "TODAY'S THEME" : state.practice ? 'PRACTICE' : 'CLEAN';
     this.document.querySelector('#hud-score').textContent = formatNumber(state.score);
     this.document.querySelector('#hud-multiplier').textContent = `x${state.multiplier.toFixed(1)}`;
-    this.document.querySelector('#hud-ratings').textContent = `${'★ '.repeat(state.ratings)}${'☆ '.repeat(Math.max(0, (state.mode === 'rated' ? 1 : 3) - state.ratings))}`.trim();
-    this.document.querySelector('#hud-pins').textContent = state.zone.id === 'discovery' ? `${state.pins}/3 PINNED` : '';
+    this.document.querySelector('#hud-ratings').textContent = `${'★ '.repeat(state.ratings)}${'☆ '.repeat(Math.max(0, (state.ratingMax ?? 3) - state.ratings))}`.trim();
+    // Only climb and feed stars buy ratings back, so the promise is only made there.
+    const need = this.document.querySelector('#hud-rating-need');
+    if (need) {
+      const show = ['climb', 'feed'].includes(state.phase) && state.ratings < (state.ratingMax ?? 3);
+      need.classList.toggle('hidden', !show);
+      if (show) need.textContent = `${state.starsToRating} more ${state.starsToRating === 1 ? 'star' : 'stars'} wins one back`;
+    }
+    this.updateJamChip(state);
+    const pins = this.document.querySelector('#hud-pins');
+    pins.textContent = `${state.pins}/3 PINNED`;
+    pins.classList.toggle('hidden', state.phase !== 'climb' || state.zone.id !== 'discovery');
     const timer = this.document.querySelector('#hud-timer'); if (timer) timer.textContent = formatRunTime(state.time);
     // The Voting Period is a descent with a different objective from the climb,
     // and nothing on screen said so. Keep the goal and progress visible for its
@@ -252,7 +288,7 @@ export class UiShell {
     const hint = this.document.querySelector('#run-hint');
     if (hint && state.phase === 'voting') {
       const percent = Math.round((state.votingProgress ?? 0) * 100);
-      hint.textContent = `DEFEND #1 · DESCEND ${percent}% · F/J ATTACK RIVALS TO PUSH THE RECOUNT BACK`;
+      hint.textContent = `DEFEND #1 · ${percent}% DOWN · ${this.strikeKey()} STRIKES RIVALS`;
       hint.classList.remove('hidden');
       clearTimeout(this.hintTimer);
     }
@@ -261,13 +297,81 @@ export class UiShell {
     // descend a level they had already left.
     if (hint && inFeed) {
       const percent = Math.round((state.feedProgress ?? 0) * 100);
-      hint.textContent = `OUTRUN THE SCROLL · ${percent}% · F/J STRIKE RIVALS · LOAD MORE OPENS WHEN A GROUP IS CLEARED`;
+      hint.textContent = `OUTRUN THE PAGE · ${percent}% · ${this.strikeKey()} STRIKES RIVALS`;
       hint.classList.remove('hidden');
       clearTimeout(this.hintTimer);
     }
     const shell = this.document.querySelector('[data-screen="runtime"]');
     shell?.setAttribute('data-zone', state.zone.id);
     shell?.setAttribute('data-animation', state.animation);
+  }
+
+  strikeKey() { return this.inputMethod === 'gamepad' ? 'LB' : (this.touchControls?.enabled && this.touchControls.visible) ? 'HIT' : 'F'; }
+
+  // Who the player is chasing. Hidden wherever score is not moving or a scene is
+  // holding the screen.
+  updateJamChip(state) {
+    const chip = this.document.querySelector('#jam-chip');
+    if (!chip) return;
+    const live = Boolean(state.board) && ['climb', 'feed'].includes(state.phase);
+    const announcing = chip.classList.contains('passed');
+    chip.classList.toggle('hidden', !live && !announcing);
+    if (!live || announcing) return;
+    const { board } = state;
+    this.document.querySelector('#jam-chip-label').textContent = board.top ? 'TOP OF THE JAM' : 'NEXT TO PASS';
+    this.document.querySelector('#jam-chip-title').textContent = board.title;
+    this.document.querySelector('#jam-chip-score').textContent = board.top ? '' : formatNumber(board.score);
+    this.document.querySelector('#jam-chip-bar').style.width = `${Math.round(board.progress * 100)}%`;
+  }
+
+  showBoardPass({ entry, placement }) {
+    const chip = this.document.querySelector('#jam-chip');
+    if (!chip) return;
+    this.document.querySelector('#jam-chip-label').textContent = `PASSED · YOU ARE #${placement}`;
+    this.document.querySelector('#jam-chip-title').textContent = entry.title;
+    this.document.querySelector('#jam-chip-score').textContent = `“${entry.review}”`;
+    this.document.querySelector('#jam-chip-bar').style.width = '100%';
+    chip.classList.remove('hidden', 'passed');
+    void chip.offsetWidth;
+    chip.classList.add('passed');
+    clearTimeout(this.chipTimer);
+    this.chipTimer = this.document.defaultView.setTimeout(() => chip.classList.remove('passed'), 2600);
+  }
+
+  ladderMarkup(score) {
+    if (!(score > 0)) return '';
+    return `<ol class="jam-ladder" aria-label="Your place in the jam">${neighbours(score).map((row) => `<li class="${row.you ? 'you' : ''}"><b>#${row.place}</b><span>${this.escape(row.title)}</span><strong>${formatNumber(row.score)}</strong></li>`).join('')}</ol>`;
+  }
+
+  openRecordings(saveState) {
+    const heard = heardRecordings(saveState?.game);
+    const sections = RECORDING_SECTIONS.map((section) => {
+      const count = section.cues.filter((cue) => heard.has(cue.id)).length;
+      return `<section class="tape-section"><h3>${this.escape(section.title)} <small>${count} of ${section.cues.length}</small></h3><ul>${section.cues.map((cue) => (heard.has(cue.id)
+        ? `<li><button data-action="recording-play" data-cue="${cue.id}"><i aria-hidden="true"></i><span>${this.escape(cue.text)}</span></button></li>`
+        : '<li class="unheard"><span>Not heard yet</span></li>')).join('')}</ul></section>`;
+    }).join('');
+    this.overlayRoot.innerHTML = `<section class="paper-dialog wide-dialog tape-dialog" role="dialog" aria-modal="true" aria-labelledby="tapes-title">
+      <span class="tape dialog-tape"></span>
+      <div class="dialog-header"><div><p class="eyebrow">ONE PERSON, ONE MICROPHONE</p><h2 id="tapes-title">Recordings</h2></div><button data-action="overlay-close">Close</button></div>
+      <div class="tape-counter"><b>${heard.size}</b><span>of ${RECORDING_TOTAL} lines heard</span><i><u id="tape-bar"></u></i><button data-action="recordings-play-all" ${heard.size ? '' : 'disabled'}>Play them all</button></div>
+      <p class="subtle">Every line in the game was read out loud by the person who made it. Hear one during a run and it stays here.</p>
+      ${sections}</section>`;
+    // Set from script: the page's content policy blocks inline style attributes.
+    this.document.querySelector('#tape-bar').style.width = `${(heard.size / RECORDING_TOTAL) * 100}%`;
+    this.bindOverlayActions(); this.focusFirst(true);
+  }
+
+  recordingIds() {
+    return [...(this.overlayRoot?.querySelectorAll('.tape-section button') ?? [])].map((button) => button.dataset.cue);
+  }
+
+  markRecording(id) {
+    this.overlayRoot?.querySelectorAll('.tape-section button').forEach((button) => {
+      const playing = button.dataset.cue === id;
+      button.classList.toggle('playing', playing);
+      if (playing) button.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   setNarration(line) {
@@ -508,6 +612,8 @@ export class UiShell {
           <div><dt>Feed time</dt><dd>${formatRunTime(result.seconds)}</dd></div>
           <div><dt>Rivals cleared</dt><dd>${result.cleared}/${result.totalRivals}</dd></div>
           <div><dt>Ratings remaining</dt><dd>${result.ratings}</dd></div>
+          <div><dt>Stars collected</dt><dd>${result.stars}/${result.totalStars}</dd></div>
+          <div><dt>Run score</dt><dd>${formatNumber(result.runScore)}</dd></div>
           <div><dt>Best feed time</dt><dd>${formatRunTime(result.bestTime)}</dd></div>
         </dl>
         <div class="dialog-actions"><button data-action="return-menu">Main Menu</button><button data-action="enter-feed">Run It Again</button>${result.bossUnlocked ? '<button class="primary" data-action="enter-boss">A Major Update Is Available</button>' : ''}</div>
@@ -605,6 +711,7 @@ export class UiShell {
         <span class="docket-tape"></span>
         <header class="result-heading"><div class="winner-seal">${won ? '#1' : 'X'}</div><div><p class="eyebrow">FINAL ACT RECEIPT</p><h2 id="results-title">${won ? 'AVERAGE RATING: 0.0' : 'OUT-REVIEWED'}</h2><p>${won ? 'It implemented everything. It is now unrated.' : 'It finished its game. You did not finish this fight.'}</p></div></header>
         <div class="result-score-line"><span>RUN SCORE</span><strong>${formatNumber(result.runScore ?? result.score)}</strong></div>
+        ${this.ladderMarkup(result.runScore ?? result.score)}
         <dl class="result-ledger">
           <div><dt>Fight time</dt><dd>${formatTime(result.seconds)}</dd></div><div><dt>This act scored</dt><dd>${formatNumber(result.actScore ?? 0)}</dd></div>
           <div><dt>Best fight time</dt><dd>${formatTime(result.bestTime ?? result.seconds)}</dd></div><div><dt>Ratings remaining</dt><dd>${result.ratings}</dd></div>
@@ -624,8 +731,9 @@ export class UiShell {
     this.overlayRoot.innerHTML = `
       <section class="result-docket results-dialog" role="dialog" aria-modal="true" aria-labelledby="results-title">
         <span class="docket-tape"></span>
-        <header class="result-heading"><div class="winner-seal">${result.won ? '#1' : 'X'}</div><div><p class="eyebrow">${result.mode === 'rated' ? 'RATED RUN RECEIPT' : result.mode === 'remix' ? 'SEASON 2 RECEIPT' : result.practice ? 'Practice climb receipt' : 'Clean climb receipt'}</p><h2 id="results-title">${result.won && result.mode === 'remix' ? 'FIRST PLACE, AGAIN' : result.won ? 'FIRST PLACE ACHIEVED' : 'RANKING TEMPORARILY MISUNDERSTOOD'}</h2><p>${result.won && result.mode === 'remix' ? 'The sequel has justified its existence internally.' : result.won ? 'Inside this game. On this device. Please do not refresh.' : 'This run will be described as experimental.'}</p></div></header>
+        <header class="result-heading"><div class="winner-seal">${result.won ? '#1' : 'X'}</div><div><p class="eyebrow">${result.mode === 'rated' ? 'RATED RUN RECEIPT' : result.mode === 'remix' ? 'SEASON 2 RECEIPT' : result.mode === 'daily' ? `TODAY'S THEME · ${this.escape(result.theme.name)}` : result.practice ? 'Practice climb receipt' : 'Clean climb receipt'}</p><h2 id="results-title">${result.won && result.mode === 'remix' ? 'FIRST PLACE, AGAIN' : result.won ? 'FIRST PLACE ACHIEVED' : 'RANKING TEMPORARILY MISUNDERSTOOD'}</h2><p>${result.won && result.mode === 'remix' ? 'The sequel has justified its existence internally.' : result.won ? 'Inside this game. On this device. Please do not refresh.' : 'This run will be described as experimental.'}</p></div></header>
         <div class="result-score-line"><span>FINAL SCORE</span><strong>${formatNumber(result.score)}</strong></div>
+        ${this.ladderMarkup(result.score)}
         <dl class="result-ledger">
           <div><dt>Completion time</dt><dd>${formatTime(result.time)}</dd></div><div><dt>Highest combo</dt><dd>x${result.multiplier.toFixed(1)}</dd></div>
           <div><dt>Stars collected</dt><dd>${result.stars}</dd></div><div><dt>Near misses</dt><dd>${result.nearMisses ?? 0}</dd></div>
@@ -641,7 +749,7 @@ export class UiShell {
   openScoreboard(saveState, ghostStatus = {}) {
     const game = saveState?.game ?? {};
     const remixUnlocked = Number(game.votingCompletions ?? 0) > 0;
-    this.overlayRoot.innerHTML = `<section class="paper-dialog score-dialog" role="dialog" aria-modal="true" aria-labelledby="score-title"><span class="tape dialog-tape"></span><div class="dialog-header"><div><p class="eyebrow">LOCAL SCOREBOOK</p><h2 id="score-title">Records</h2></div><button data-action="overlay-close">Close</button></div><dl class="score-ledger"><div><dt>Clean best</dt><dd>${formatNumber(game.bestScore)}</dd></div><div><dt>Clean fastest</dt><dd>${game.bestTime ? formatTime(game.bestTime) : '--:--'}</dd></div><div><dt>Rated best</dt><dd>${formatNumber(game.ratedBestScore)}</dd></div><div><dt>Rated fastest</dt><dd>${game.ratedBestTime ? formatTime(game.ratedBestTime) : '--:--'}</dd></div><div><dt>Clean first places</dt><dd>${formatNumber(game.completions)}</dd></div><div><dt>Rated first places</dt><dd>${formatNumber(game.ratedCompletions)}</dd></div><div><dt>Climb ghost</dt><dd>${ghostStatus.climb ? `SAVED · ${formatTime(ghostStatus.climbTime)}` : ghostStatus.climbNeedsNewRoute ? 'NEEDS NEW ROUTE' : 'NONE YET'}</dd></div><div><dt>Season 2 best</dt><dd>${formatNumber(game.remixBestScore)}</dd></div><div><dt>Season 2 fastest</dt><dd>${game.remixBestTime ? formatTime(game.remixBestTime) : '--:--'}</dd></div><div><dt>Season 2 first places</dt><dd>${formatNumber(game.remixCompletions)}</dd></div><div><dt>Voting defenses</dt><dd>${formatNumber(game.votingCompletions)}</dd></div><div><dt>Best defense time</dt><dd>${game.votingBestTime ? formatTime(game.votingBestTime) : '--:--'}</dd></div><div><dt>Best defended rank</dt><dd>${game.votingBestRank ? `#${game.votingBestRank}` : '--'}</dd></div><div><dt>Best defense score</dt><dd>${formatNumber(game.votingBestScore)}</dd></div><div><dt>Feed runs</dt><dd>${formatNumber(game.feedCompletions)}</dd></div><div><dt>Best feed time</dt><dd>${game.feedBestTime ? formatTime(game.feedBestTime) : '--:--'}</dd></div><div><dt>Best feed score</dt><dd>${formatNumber(game.feedBestScore)}</dd></div><div><dt>Boss wins</dt><dd>${formatNumber(game.bossCompletions)}</dd></div><div><dt>Best boss time</dt><dd>${game.bossBestTime ? formatTime(game.bossBestTime) : '--:--'}</dd></div><div><dt>Best boss score</dt><dd>${formatNumber(game.bossBestScore)}</dd></div><div><dt>Clean full run</dt><dd>${game.fullRunBestScore ? `${formatNumber(game.fullRunBestScore)} · ${formatNumber(game.fullRunBestActs)} acts` : '--'}</dd></div><div><dt>Rated full run</dt><dd>${game.ratedFullRunBestScore ? `${formatNumber(game.ratedFullRunBestScore)} · ${formatNumber(game.ratedFullRunBestActs)} acts` : '--'}</dd></div></dl><p class="subtle">Climb records cover Act 1 alone so they stay comparable. Full-run records carry the whole run and note how many acts it reached.</p><section class="enjoyment-agreement"><h3>PLAYER ENJOYMENT AGREEMENT</h3><p>By attempting to beat your own high score, personal best, fastest time, highest rank, or any other number previously achieved by you, you hereby confirm that you experienced, at minimum, a small but legally sufficient amount of fun during the attempt. Fun may include excitement, mild amusement, satisfaction, spite, stubborn determination, or saying &ldquo;one more run&rdquo; when you absolutely should have stopped. Failure to enjoy yourself does not entitle you to compensation, damages, additional stars, a better score, or your time back. By continuing to play, you acknowledge that any repeated attempts to improve your score were undertaken voluntarily and therefore this game was, technically, fun. Probably.</p><p class="finer">&ldquo;Fun&rdquo; is defined loosely. Complaining while continuing to play still counts.</p></section><p class="subtle">One climb ghost is kept — your fastest Clean or Rated run — and it races alongside you in every mode, including Practice and Season 2.</p><p class="subtle">No remote leaderboard is required. Records and best-run ghosts stay on this device.</p></section>`;
+    this.overlayRoot.innerHTML = `<section class="paper-dialog score-dialog" role="dialog" aria-modal="true" aria-labelledby="score-title"><span class="tape dialog-tape"></span><div class="dialog-header"><div><p class="eyebrow">LOCAL SCOREBOOK</p><h2 id="score-title">Records</h2></div><button data-action="overlay-close">Close</button></div><h3 class="ledger-heading">The jam so far</h3><ol class="jam-ladder full">${standings(bestJamScore(game)).map((row) => `<li class="${row.you ? 'you' : ''}"><b>#${row.place}</b><span>${this.escape(row.title)}</span><strong>${formatNumber(row.score)}</strong></li>`).join('')}</ol><p class="subtle">The other twelve games are made up. Nobody is being beaten without their knowledge.</p><h3 class="ledger-heading">Your numbers</h3><dl class="score-ledger"><div><dt>Clean best</dt><dd>${formatNumber(game.bestScore)}</dd></div><div><dt>Clean fastest</dt><dd>${game.bestTime ? formatTime(game.bestTime) : '--:--'}</dd></div><div><dt>Rated best</dt><dd>${formatNumber(game.ratedBestScore)}</dd></div><div><dt>Rated fastest</dt><dd>${game.ratedBestTime ? formatTime(game.ratedBestTime) : '--:--'}</dd></div><div><dt>Clean first places</dt><dd>${formatNumber(game.completions)}</dd></div><div><dt>Rated first places</dt><dd>${formatNumber(game.ratedCompletions)}</dd></div><div><dt>Climb ghost</dt><dd>${ghostStatus.climb ? `SAVED · ${formatTime(ghostStatus.climbTime)}` : ghostStatus.climbNeedsNewRoute ? 'NEEDS NEW ROUTE' : 'NONE YET'}</dd></div><div><dt>Season 2 best</dt><dd>${formatNumber(game.remixBestScore)}</dd></div><div><dt>Season 2 fastest</dt><dd>${game.remixBestTime ? formatTime(game.remixBestTime) : '--:--'}</dd></div><div><dt>Season 2 first places</dt><dd>${formatNumber(game.remixCompletions)}</dd></div><div><dt>Voting defenses</dt><dd>${formatNumber(game.votingCompletions)}</dd></div><div><dt>Best defense time</dt><dd>${game.votingBestTime ? formatTime(game.votingBestTime) : '--:--'}</dd></div><div><dt>Best defended rank</dt><dd>${game.votingBestRank ? `#${game.votingBestRank}` : '--'}</dd></div><div><dt>Best defense score</dt><dd>${formatNumber(game.votingBestScore)}</dd></div><div><dt>Feed runs</dt><dd>${formatNumber(game.feedCompletions)}</dd></div><div><dt>Best feed time</dt><dd>${game.feedBestTime ? formatTime(game.feedBestTime) : '--:--'}</dd></div><div><dt>Best feed score</dt><dd>${formatNumber(game.feedBestScore)}</dd></div><div><dt>Boss wins</dt><dd>${formatNumber(game.bossCompletions)}</dd></div><div><dt>Best boss time</dt><dd>${game.bossBestTime ? formatTime(game.bossBestTime) : '--:--'}</dd></div><div><dt>Best boss score</dt><dd>${formatNumber(game.bossBestScore)}</dd></div><div><dt>Clean full run</dt><dd>${game.fullRunBestScore ? `${formatNumber(game.fullRunBestScore)} · ${formatNumber(game.fullRunBestActs)} acts` : '--'}</dd></div><div><dt>Rated full run</dt><dd>${game.ratedFullRunBestScore ? `${formatNumber(game.ratedFullRunBestScore)} · ${formatNumber(game.ratedFullRunBestActs)} acts` : '--'}</dd></div></dl><p class="subtle">Climb records cover Act 1 alone so they stay comparable. Full-run records carry the whole run and note how many acts it reached.</p><section class="enjoyment-agreement"><h3>PLAYER ENJOYMENT AGREEMENT</h3><p>By attempting to beat your own high score, personal best, fastest time, highest rank, or any other number previously achieved by you, you hereby confirm that you experienced, at minimum, a small but legally sufficient amount of fun during the attempt. Fun may include excitement, mild amusement, satisfaction, spite, stubborn determination, or saying &ldquo;one more run&rdquo; when you absolutely should have stopped. Failure to enjoy yourself does not entitle you to compensation, damages, additional stars, a better score, or your time back. By continuing to play, you acknowledge that any repeated attempts to improve your score were undertaken voluntarily and therefore this game was, technically, fun. Probably.</p><p class="finer">&ldquo;Fun&rdquo; is defined loosely. Complaining while continuing to play still counts.</p></section><p class="subtle">One climb ghost is kept — your fastest Clean or Rated run — and it races alongside you in every mode, including Practice and Season 2.</p><p class="subtle">No remote leaderboard is required. Records and best-run ghosts stay on this device.</p></section>`;
     this.bindOverlayActions(); this.focusFirst(true);
   }
 
@@ -749,6 +857,7 @@ export class UiShell {
     if (action === 'judge-start') { this.events.emit('ui:judge-start', { target: element.dataset.target, invincible }); return; }
     if (action === 'visual-novel-choice') { this.events.emit('ui:visual-novel-choice', { choice: element.dataset.choice }); return; }
     if (action === 'place-first') { this.placeCardFirst(); return; }
+    if (action === 'recording-play') { this.events.emit('ui:recording-play', { id: element.dataset.cue }); return; }
     this.events.emit(`ui:${action}`);
   }
 

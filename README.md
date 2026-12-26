@@ -9,7 +9,9 @@ climb the page and correct it personally.
 Made for the [Stop Killing Games Community Jam 2026](https://itch.io/jam/skg-jam-2026),
 theme **High Score Chasers**.
 
-Current public build: **v1.0.1 — streamer polish update**.
+Current public build: **v1.1.0**. New in this one: made-up jam games to pass by
+score, a theme that changes daily, a flood that keeps up, faces on the rivals and
+the boss, and a page that keeps every narrator line you have heard.
 
 **▶ Play it in your browser on itch.io:** https://sevenfoldstories.itch.io/first-place-obviously
 
@@ -39,7 +41,7 @@ Then open `http://localhost:8000`.
 | | |
 |---|---|
 | `index.html` | Entry point |
-| `src/` | All game code, 68 modules |
+| `src/` | All game code, 74 modules |
 | `assets/` | Audio and art the game loads at runtime |
 | `styles/` | Interface stylesheet |
 | `END_OF_LIFE_PLAN.md` | Preservation plan — see below |
@@ -75,4 +77,4 @@ music, voice recording, and every decision about what shipped are mine.
 ## Credits
 
 Built by **SevenFoldStories**. Music by SevenFoldStories. Narration performed by
-the guy holding the microphone.
+the guy holding the microphone. No AI voices.

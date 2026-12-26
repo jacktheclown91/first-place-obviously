@@ -61,7 +61,7 @@ export class StoryModeRenderer {
       const y = Math.round(height * 0.17);
       this.drawCardSlab(ctx, card.text, y - 24, {
         accent: '#c9a94e', padX: 56, h: 40, width, textY: y + 3,
-        font: '1000 20px ui-monospace, monospace',
+        font: '1000 20px ui-monospace, Consolas, Menlo, monospace',
         bg: 'rgba(8,11,13,.86)', textFill: '#e8dcc0',
       });
       ctx.restore();
@@ -71,10 +71,10 @@ export class StoryModeRenderer {
     if (card.kind === 'chapter') {
       const cy = Math.round(height * 0.46);
       ctx.fillStyle = '#c9a94e';
-      ctx.font = '1000 15px ui-monospace, monospace';
+      ctx.font = '1000 15px ui-monospace, Consolas, Menlo, monospace';
       ctx.fillText(card.number, width / 2, cy - 30);
       ctx.fillStyle = '#f1eadb';
-      ctx.font = '1000 40px ui-monospace, monospace';
+      ctx.font = '1000 40px ui-monospace, Consolas, Menlo, monospace';
       ctx.fillText(card.text, width / 2, cy + 14);
       // A single rule under the title. One line, not a frame: a boxed chapter
       // card reads as a UI panel, which is the note this act keeps failing.
@@ -93,7 +93,7 @@ export class StoryModeRenderer {
     const cy = Math.round(height * 0.44);
     this.drawCardSlab(ctx, card.text, cy - 30, {
       accent: '#63c4d5', padX: 72, h: 56, width, textY: cy + 6,
-      font: '1000 26px ui-monospace, monospace', textFill: '#dff1f5',
+      font: '1000 26px ui-monospace, Consolas, Menlo, monospace', textFill: '#dff1f5',
     });
     ctx.restore();
   }
@@ -143,7 +143,7 @@ export class StoryModeRenderer {
     if (moment.stage === 'waiting') {
       const cy = Math.round(height * 0.44);
       // Constant prompt string: measured once, not per frame.
-      ctx.font = '1000 26px ui-monospace, monospace';
+      ctx.font = '1000 26px ui-monospace, Consolas, Menlo, monospace';
       // Keyed on the label: the width cache used to be a bare ??= against one
       // constant string, which would have frozen the first method's width for
       // the session once the text stopped being constant.
@@ -152,7 +152,7 @@ export class StoryModeRenderer {
       if (!this.qtePromptWidths.has(prompt)) this.qtePromptWidths.set(prompt, ctx.measureText(prompt).width + 88);
       const { w } = this.drawCardSlab(ctx, prompt, cy - 38, {
         accent: '#e05a6a', padX: 88, h: 76, width, textY: cy - 2, lineWidth: 3,
-        font: '1000 26px ui-monospace, monospace', bg: 'rgba(8,11,13,.92)',
+        font: '1000 26px ui-monospace, Consolas, Menlo, monospace', bg: 'rgba(8,11,13,.92)',
         cachedWidth: this.qtePromptWidths.get(prompt),
       });
 
@@ -181,12 +181,12 @@ export class StoryModeRenderer {
     const cy = Math.round(height * 0.44);
     ctx.globalAlpha = Math.min(1, Math.min(t / 0.15, (1 - t) / 0.25) * 1.6);
     ctx.fillStyle = '#f1eadb';
-    ctx.font = '1000 46px ui-monospace, monospace';
+    ctx.font = '1000 46px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText(QTE_CLASH, width / 2, cy);
     // Named differently depending on whether anybody actually pressed, because
     // the game noticing is funnier than the game not noticing.
     ctx.fillStyle = '#c9a94e';
-    ctx.font = '1000 15px ui-monospace, monospace';
+    ctx.font = '1000 15px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText(moment.pressed ? 'EXECUTED FLAWLESSLY' : 'EXECUTED ANYWAY', width / 2, cy + 30);
     ctx.restore();
   }
@@ -218,13 +218,13 @@ export class StoryModeRenderer {
     ctx.globalAlpha = t;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#e05a6a';
-    ctx.font = '1000 14px ui-monospace, monospace';
+    ctx.font = '1000 14px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText('BOSS ENCOUNTER', width / 2, height * 0.63);
     ctx.fillStyle = '#f1eadb';
-    ctx.font = '1000 34px ui-monospace, monospace';
+    ctx.font = '1000 34px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText(`${boss.name}.zip`, width / 2, height * 0.71);
     ctx.fillStyle = '#c9a94e';
-    ctx.font = '1000 16px ui-monospace, monospace';
+    ctx.font = '1000 16px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText('“THE ACTUALLY FINISHED ONE”', width / 2, height * 0.77);
     ctx.restore();
   }

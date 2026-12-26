@@ -90,7 +90,7 @@ export class RearrangeRenderer {
     ctx.save();
     ctx.globalAlpha = 0.55;
     ctx.fillStyle = '#e9e3d5';
-    ctx.font = '800 13px ui-monospace, monospace';
+    ctx.font = '800 13px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'right';
     ctx.fillText('PRESS ANY KEY TO SKIP', width - 28, height - 26);
     ctx.restore();

@@ -1,3 +1,23 @@
+import { drawRivalCover, drawNameTag } from './RivalPortraits.js';
+import { drawDangerBurst } from './DangerBurst.js';
+import { drawFeedBackdropCards } from './FeedBackdrop.js';
+
+function drawAdvertClose(ctx, size, time) {
+  const nudge = Math.sin(time * 5) > 0.6 ? 2 : 0;
+  ctx.fillStyle = INK_SHADOW;
+  ctx.fillRect(-size / 2 + 3, -size / 2 + 3, size, size);
+  ctx.fillStyle = '#f3c85b';
+  ctx.fillRect(-size / 2 - nudge, -size / 2 - nudge, size + nudge * 2, size + nudge * 2);
+  ctx.strokeStyle = '#241a20';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(-size / 2 - nudge, -size / 2 - nudge, size + nudge * 2, size + nudge * 2);
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-9, -9); ctx.lineTo(9, 9); ctx.moveTo(9, -9); ctx.lineTo(-9, 9);
+  ctx.stroke();
+}
+const INK_SHADOW = 'rgba(0,0,0,.4)';
+
 export class EffectsRenderer {
   // These were never assigned. Every expression reading them produced NaN, and a
   // canvas call with a NaN dimension silently draws nothing — so the Trending
@@ -41,26 +61,11 @@ export class EffectsRenderer {
   }
 
 
+  // A printed starburst around anything that hurts. Red stays the one colour that
+  // means danger; it is cut from paper now instead of being a glowing ring.
   drawDangerAura(ctx, radiusX, radiusY, active = true) {
     if (!active) return;
-    ctx.save();
-    ctx.globalAlpha = 0.34;
-    ctx.strokeStyle = '#ff4d4d';
-    ctx.lineWidth = 5;
-    ctx.shadowColor = '#ff3b3b';
-    ctx.shadowBlur = 12;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.globalAlpha = 0.18;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([7, 6]);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, radiusX + 7, radiusY + 7, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
+    drawDangerBurst(ctx, radiusX, radiusY);
   }
 
   drawPlayerSpeechBubble(ctx, player, text) {
@@ -68,7 +73,7 @@ export class EffectsRenderer {
     const sx = player.x + player.width / 2;
     const sy = player.y - 28;
     ctx.save();
-    ctx.font = '1000 16px ui-monospace, monospace';
+    ctx.font = '1000 16px ui-monospace, Consolas, Menlo, monospace';
     const width = Math.max(156, ctx.measureText(text).width + 30);
     const height = 44;
     const x = sx - width / 2;
@@ -113,17 +118,17 @@ export class EffectsRenderer {
       ctx.fillStyle = '#f0dfc0'; ctx.strokeStyle = '#5a321e'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.roundRect(-48, -23, 96, 46, 12); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-18, 22); ctx.lineTo(-7, 38); ctx.lineTo(3, 22); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#b94d43'; ctx.font = '1000 12px ui-monospace'; ctx.textAlign = 'center'; ctx.fillText('HOT TAKE', 0, 4);
+      ctx.fillStyle = '#b94d43'; ctx.font = '1000 12px ui-monospace, Consolas, Menlo, monospace'; ctx.textAlign = 'center'; ctx.fillText('HOT TAKE', 0, 4);
       ctx.strokeStyle = '#f3a05e'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-72, 0); ctx.lineTo(-54, 0); ctx.moveTo(54, 0); ctx.lineTo(72, 0); ctx.stroke();
     } else if (hazard.type === 'roadmap-sweep') {
       ctx.rotate(-.08); ctx.fillStyle = '#d9c095'; ctx.fillRect(-170, -24, 340, 48); ctx.strokeStyle = '#6f452d'; ctx.lineWidth = 4; ctx.strokeRect(-168, -22, 336, 44);
-      ctx.fillStyle = '#6f452d'; ctx.font = '1000 14px ui-monospace'; ctx.textAlign = 'center'; ctx.fillText('ROADMAP UPDATE', 0, 5);
+      ctx.fillStyle = '#6f452d'; ctx.font = '1000 14px ui-monospace, Consolas, Menlo, monospace'; ctx.textAlign = 'center'; ctx.fillText('ROADMAP UPDATE', 0, 5);
     } else if (hazard.type === 'upload-progress') {
       ctx.fillStyle = '#58aede'; ctx.fillRect(-90,-10,180,20); ctx.strokeStyle='#dceef8'; ctx.lineWidth=3; ctx.strokeRect(-90,-10,180,20); ctx.fillStyle='#f3c85b'; ctx.fillRect(-86,-6,110,12);
     } else if (hazard.type === 'decimal-point') {
       ctx.fillStyle='#9de37f'; ctx.strokeStyle='#283b24'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(0,0,8,0,Math.PI*2); ctx.fill(); ctx.stroke();
     } else if (hazard.type === 'affection-meter') {
-      ctx.fillStyle='#b98be6'; ctx.fillRect(-72,-12,144,24); ctx.strokeStyle='#f1e7f4'; ctx.lineWidth=3; ctx.strokeRect(-72,-12,144,24); ctx.fillStyle='#efc353'; ctx.fillRect(-68,-8,84,16); ctx.fillStyle='#3f2847'; ctx.font='900 12px ui-monospace'; ctx.textAlign='center'; ctx.fillText('♥ 63%',0,5);
+      ctx.fillStyle='#b98be6'; ctx.fillRect(-72,-12,144,24); ctx.strokeStyle='#f1e7f4'; ctx.lineWidth=3; ctx.strokeRect(-72,-12,144,24); ctx.fillStyle='#efc353'; ctx.fillRect(-68,-8,84,16); ctx.fillStyle='#3f2847'; ctx.font='900 12px ui-monospace, Consolas, Menlo, monospace'; ctx.textAlign='center'; ctx.fillText('♥ 63%',0,5);
     } else if (hazard.type === 'deadline') {
       if (hazard.warning) {
         ctx.save();
@@ -133,11 +138,11 @@ export class EffectsRenderer {
         ctx.fillStyle = 'rgba(239,195,83,.2)'; ctx.beginPath(); ctx.ellipse(0, 300, 54, 12, 0, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
-      ctx.fillStyle='#efe6d0'; ctx.strokeStyle=hazard.warning ? '#a98227' : '#6f452d'; ctx.lineWidth=4; ctx.fillRect(-48,-26,96,52); ctx.strokeRect(-48,-26,96,52); ctx.fillStyle='#6f452d'; ctx.font='1000 12px ui-monospace'; ctx.textAlign='center'; ctx.fillText(hazard.warning ? 'DUE SOON' : 'DEADLINE',0,5);
+      ctx.fillStyle='#efe6d0'; ctx.strokeStyle=hazard.warning ? '#a98227' : '#6f452d'; ctx.lineWidth=4; ctx.fillRect(-48,-26,96,52); ctx.strokeRect(-48,-26,96,52); ctx.fillStyle='#6f452d'; ctx.font='1000 12px ui-monospace, Consolas, Menlo, monospace'; ctx.textAlign='center'; ctx.fillText(hazard.warning ? 'DUE SOON' : 'DEADLINE',0,5);
     } else {
       ctx.fillStyle = '#df6f9c'; ctx.strokeStyle = '#4a172b'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(0, 0, hazard.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#4a172b'; ctx.font = '1000 17px ui-monospace'; ctx.textAlign = 'center'; ctx.fillText('!', 0, 6);
+      ctx.fillStyle = '#4a172b'; ctx.font = '1000 17px ui-monospace, Consolas, Menlo, monospace'; ctx.textAlign = 'center'; ctx.fillText('!', 0, 6);
       ctx.strokeStyle = '#f3adc6'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-58, 0); ctx.moveTo(30, 0); ctx.lineTo(58, 0); ctx.stroke();
     }
     ctx.restore();
@@ -155,42 +160,10 @@ export class EffectsRenderer {
     ctx.save();
     ctx.translate(x, y + bob);
     ctx.rotate(Math.sin(time * 1.4 + rival.phase) * 0.05);
-    this.drawDangerAura(ctx, halfWidth + 8, halfHeight + 8, true);
-
-    ctx.fillStyle = 'rgba(0,0,0,.34)';
-    ctx.fillRect(-halfWidth + 5, -halfHeight + 6, rival.width, rival.height);
-    ctx.fillStyle = '#241a20';
-    ctx.fillRect(-halfWidth, -halfHeight, rival.width, rival.height);
-    ctx.strokeStyle = accent ?? '#c96f8b';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-halfWidth, -halfHeight, rival.width, rival.height);
-
-    // Five filled rating slots: the joke is that they are doing fine.
-    ctx.fillStyle = '#f3c85b';
-    for (let slot = 0; slot < 5; slot += 1) {
-      ctx.fillRect(-halfWidth + 8 + slot * 14, halfHeight - 16, 9, 9);
-    }
-
-    // Name tag sized to the text, matching the Trending Feed's rivals.
-    //
-    // This was `slice(0, 18)`, which cut four of the eight descent rivals
-    // mid-word: ROGUELIKE (UNFINIS, SAME BUT WITH FISH, GENUINE VISUAL NOV,
-    // DISCOURSE SIMULATO. The name is the joke in every case. The Act 3 version
-    // of this defect was fixed on its own, which left the two acts inconsistent.
-    const title = String(rival.title ?? '');
-    ctx.font = '800 11px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    const tagWidth = ctx.measureText(title).width + 14;
-    const tagY = -halfHeight - 22;
-    ctx.fillStyle = 'rgba(0,0,0,.34)';
-    ctx.fillRect(-tagWidth / 2 + 3, tagY + 3, tagWidth, 18);
-    ctx.fillStyle = '#efe6d4';
-    ctx.fillRect(-tagWidth / 2, tagY, tagWidth, 18);
-    ctx.strokeStyle = '#241a20';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-tagWidth / 2, tagY, tagWidth, 18);
-    ctx.fillStyle = '#2a2028';
-    ctx.fillText(title, 0, tagY + 13);
+    this.drawDangerAura(ctx, halfWidth + 12, halfHeight + 12, true);
+    drawRivalCover(ctx, rival, 0.5 + Math.sin(time * 1.3 + rival.phase) * 0.35, Math.sin(time + rival.phase));
+    // The whole title, never truncated: the name is the joke.
+    drawNameTag(ctx, String(rival.title ?? ''), 0, halfHeight + 8);
     ctx.restore();
   }
 
@@ -206,10 +179,10 @@ export class EffectsRenderer {
     ctx.beginPath(); ctx.moveTo(0, y + 44); ctx.lineTo(1280, y + 44); ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = '#4a172b';
-    ctx.font = '1000 15px ui-monospace';
+    ctx.font = '1000 15px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('RATINGS RECALCULATING...', 350, y + 35);
-    ctx.font = '900 11px ui-monospace';
+    ctx.font = '900 11px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText('PLACEMENT MAY CHANGE WITHOUT NOTICE', 900, y + 35);
   }
 
@@ -229,7 +202,7 @@ export class EffectsRenderer {
         ctx.save(); ctx.translate(x + (row % 2 ? -105 : 0), y + row * 68 + oy); ctx.rotate(rotation * (row % 2 ? -1 : 1));
         ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(7, 8, w, h);
         ctx.fillStyle = color; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = '#4b222a'; ctx.lineWidth = 3; ctx.strokeRect(1, 1, w - 2, h - 2);
-        ctx.fillStyle = '#2d151b'; ctx.font = '900 11px ui-monospace'; ctx.fillText(label, 14, 31);
+        ctx.fillStyle = '#2d151b'; ctx.font = '900 11px ui-monospace, Consolas, Menlo, monospace'; ctx.fillText(label, 14, 31);
         ctx.fillRect(14, 45, Math.min(w - 28, 105 + ((index + row) % 3) * 38), 6);
         ctx.restore();
       }
@@ -237,11 +210,36 @@ export class EffectsRenderer {
     ctx.strokeStyle = '#e47a89'; ctx.lineWidth = 6; ctx.setLineDash([22, 14]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1280, y); ctx.stroke(); ctx.setLineDash([]);
   }
 
+  // The first few pages of the flood, poking over the bottom of the screen before
+  // the flood itself arrives, so it is never a surprise.
+  drawFloodWarning(ctx, distance, width, height, time) {
+    const near = Math.max(0, Math.min(1, (820 - distance) / 520));
+    if (near <= 0) return;
+    const colors = ['#c66270', '#bd7658', '#aa6384', '#ce7a5b', '#b45f7b'];
+    ctx.save();
+    ctx.strokeStyle = '#4b222a';
+    ctx.lineWidth = 3;
+    for (let index = 0; index < 16; index += 1) {
+      const bob = Math.sin(time * (2.4 + near * 3) + index * 1.9) * 5;
+      const rise = near * (30 + (index % 3) * 13) + bob * near;
+      ctx.save();
+      ctx.translate(index * (width / 15) - 20, height - rise);
+      ctx.rotate((index % 2 ? 1 : -1) * 0.16);
+      ctx.fillStyle = colors[index % colors.length];
+      ctx.fillRect(-38, 0, 82, 96);
+      ctx.strokeRect(-38, 0, 82, 96);
+      ctx.fillStyle = '#2d151b';
+      ctx.fillRect(-26, 13, 44, 5);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   drawRankEdge(ctx, height, direction = 'UP') {
     ctx.fillStyle = 'rgba(0,0,0,.27)'; ctx.fillRect(0, 0, 38, height);
     ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 2;
     for (let y = 38; y < height; y += 58) { ctx.beginPath(); ctx.moveTo(23, y); ctx.lineTo(37, y); ctx.stroke(); }
-    ctx.fillStyle = '#f0eadc'; ctx.font = '900 10px ui-monospace'; ctx.textAlign = 'center'; ctx.fillText(direction, 19, 22);
+    ctx.fillStyle = '#f0eadc'; ctx.font = '900 10px ui-monospace, Consolas, Menlo, monospace'; ctx.textAlign = 'center'; ctx.fillText(direction, 19, 22);
   }
 
   drawTexture(ctx, zone, width, height) {
@@ -356,30 +354,8 @@ export class EffectsRenderer {
   // added density cannot be mistaken for level geometry.
   drawFeedBackdrop(ctx, state) {
     const cameraX = Number(state.cameraX) || 0;
-    // Deliberately lifted well clear of the near-black field. A first pass used
-    // values a few points off the background and was invisible in play, which is
-    // the same as not having drawn it.
-    const layers = [
-      { rate: 0.24, spacing: 300, top: 54, height: 156, fill: '#232c34', line: '#313d47', alpha: 0.9 },
-      { rate: 0.48, spacing: 244, top: 244, height: 124, fill: '#2c3740', line: '#3d4a56', alpha: 0.82 },
-    ];
     ctx.save();
-    for (const layer of layers) {
-      const offset = cameraX * (1 - layer.rate);
-      const first = Math.floor((cameraX - offset - 300) / layer.spacing) * layer.spacing;
-      ctx.globalAlpha = layer.alpha;
-      for (let x = first; x < cameraX - offset + this.width + 300; x += layer.spacing) {
-        const px = x + offset;
-        ctx.fillStyle = layer.fill;
-        ctx.fillRect(px, layer.top, layer.spacing - 46, layer.height);
-        ctx.fillStyle = layer.line;
-        // Thumbnail block plus two text rows: a post, seen from a distance.
-        ctx.fillRect(px + 14, layer.top + 14, 54, layer.height - 28);
-        ctx.fillRect(px + 80, layer.top + 20, layer.spacing - 150, 9);
-        ctx.fillRect(px + 80, layer.top + 40, layer.spacing - 190, 7);
-        ctx.fillRect(px + 80, layer.top + 56, layer.spacing - 230, 7);
-      }
-    }
+    drawFeedBackdropCards(ctx, cameraX, this.width);
     // Sidebar rail, fixed to the world so it scrolls with everything else.
     ctx.globalAlpha = 0.62;
     ctx.fillStyle = '#1e262d';
@@ -425,7 +401,7 @@ export class EffectsRenderer {
       ctx.fillRect(edge - 5, -200, 5, this.height + 400);
       ctx.save();
       ctx.fillStyle = '#f3e7d8';
-      ctx.font = '900 15px ui-monospace';
+      ctx.font = '900 15px ui-monospace, Consolas, Menlo, monospace';
       ctx.translate(edge - 14, 190);
       ctx.rotate(-Math.PI / 2);
       ctx.fillText('SCROLLED PAST', 0, 0);
@@ -445,36 +421,23 @@ export class EffectsRenderer {
       ctx.save();
       ctx.save();
       ctx.translate(x + rival.width / 2, y + rival.height / 2);
-      this.drawDangerAura(ctx, rival.width / 2 + 8, rival.height / 2 + 8, true);
+      // An advert's X hurts nobody, so it does not wear the danger colour.
+      if (rival.advert) {
+        drawAdvertClose(ctx, rival.width, state.feedTime ?? 0);
+        ctx.restore();
+        ctx.restore();
+        continue;
+      }
+      this.drawDangerAura(ctx, rival.width / 2 + 12, rival.height / 2 + 12, true);
+      const mood = rival.ranged ? Math.min(1, Math.max(0, rival.fireTimer / rival.fireInterval)) : 0;
+      drawRivalCover(ctx, rival, mood, state.player && state.player.x > x ? 1 : -1);
+      drawNameTag(ctx, String(rival.title), 0, -rival.height / 2 - 52);
       ctx.restore();
-      ctx.fillStyle = 'rgba(0,0,0,.34)';
-      ctx.fillRect(x + 5, y + 6, rival.width, rival.height);
-      ctx.fillStyle = '#241a20';
-      ctx.fillRect(x, y, rival.width, rival.height);
-      ctx.strokeStyle = '#d56b9d';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(x, y, rival.width, rival.height);
-      // Five smug rating pips.
-      ctx.fillStyle = '#f3c85b';
-      for (let pip = 0; pip < 5; pip += 1) ctx.fillRect(x + 8 + pip * 12, y + rival.height - 16, 8, 8);
-      // The name goes on a tag sized to the text, under the submission.
-      //
-      // It used to be `title.slice(0, 13)` printed inside a 74px box, so
-      // GAME OF THE YEAR (SELF-AWARDED) rendered as "GAME OF THE Y". The joke is
-      // the full name, and hard truncation destroyed every one of them.
-      const title = String(rival.title);
-      ctx.font = '800 11px ui-monospace';
-      const tagWidth = ctx.measureText(title).width + 14;
-      const tagX = x + rival.width / 2 - tagWidth / 2;
-      const tagY = y + rival.height + 4;
-      ctx.fillStyle = 'rgba(0,0,0,.34)'; ctx.fillRect(tagX + 3, tagY + 3, tagWidth, 18);
-      ctx.fillStyle = '#efe6d4'; ctx.fillRect(tagX, tagY, tagWidth, 18);
-      ctx.strokeStyle = '#241a20'; ctx.lineWidth = 2; ctx.strokeRect(tagX, tagY, tagWidth, 18);
-      ctx.fillStyle = '#2a2028';
-      ctx.textAlign = 'center';
-      ctx.fillText(title, x + rival.width / 2, tagY + 13);
-      ctx.textAlign = 'left';
       ctx.restore();
+    }
+
+    for (const star of feed.stars ?? []) {
+      if (!star.collected && star.x > left && star.x < right) this.drawStar(ctx, star, state.feedTime ?? 0, '#efc353');
     }
 
     // The power-up star, and the disc once it is in the air.

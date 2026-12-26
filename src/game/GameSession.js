@@ -6,6 +6,11 @@ import { RatingsRecount } from './RatingsRecount.js';
 import { NarrationDirector, SCRIPT_GAP_SECONDS } from './NarrationDirector.js';
 import { GameRenderer } from '../render/GameRenderer.js';
 import { getRunMode } from './RunModes.js';
+import { JamBoard } from './JamBoard.js';
+import { dayKey, recordDaily } from './DailyJam.js';
+import {
+  PLATFORM_LINES, RIVAL_LINES, RATING_BACK_LINE, featuredPlatform, heardFromCursors,
+} from '../data/narration-landmarks.js';
 import { CLIMB_GHOST } from '../save/GhostStore.js';
 import { applyVnOutcome, vnOutcome } from './VisualNovelOutcomes.js';
 import { VnCompanion } from './VnCompanion.js';
@@ -108,6 +113,7 @@ export const ATTACK_REACH = 26;
 // playing. Modelled contribution after tuning is roughly 42/25/17/16.
 export const ACT_RATING_BONUS = 2000;
 export const FEED_RIVAL_SCORE = 2500;
+export const FEED_ADVERT_SCORE = 1000;
 export const FEED_COMPLETE_SCORE = 20000;
 export const FEED_TIME_BONUS_BASE = 14000;
 export const BOSS_DAMAGE_SCORE = 1500;
@@ -117,6 +123,12 @@ export const BOSS_COMPLETE_SCORE = 8000;
 export const BOSS_TIME_BONUS_BASE = 12000;
 export const BURST_UNLOCK_SCORE = 2000;
 export const GATHER_SCORE = 250;
+// Collect this many stars and a rating comes back. At full ratings the same
+// milestone pays points instead, so stars are never worthless.
+export const STARS_PER_RATING = 15;
+export const SPARE_STARS_SCORE = 1500;
+// A first-time climber gets a longer lead until they have reached the top once.
+export const FIRST_CLIMB_LEASH = 1.5;
 const REMIX_TITLE_OVERRIDES = Object.freeze({
   'upload-start': 'UPLOAD FLOOR 2: THE FLOORENING',
   'numbers-lift': 'PROGRESS: REMASTERED',
@@ -143,13 +155,15 @@ export class GameSession {
     this.startZone = startZone;
     const start = this.findStart(startZone, resumeState);
     this.player = new PlayerController({ startX: start.x, startY: start.y });
+    this.applyPlayerTuning();
     this.player.ratings = resumeState?.ratings ? Math.max(1, Number(resumeState.ratings)) : this.modeConfig.ratings;
     this.score = new ScoreSystem(resumeState?.scoreState, this.modeConfig);
-    this.flood = new SubmissionFlood(start.y);
-    this.flood.baseline *= Number(this.modeConfig.floodMultiplier ?? 1);
-    this.flood.speed = this.flood.baseline;
+    this.board = new JamBoard(this.score.score);
+    this.dailyKey = this.mode === 'daily' ? dayKey() : null;
+    this.flood = this.createFlood(start.y);
     this.renderer = new GameRenderer(canvas);
     this.cameraY = Math.max(0, start.y - 500);
+    this.cameraX = 0;
     this.time = Number(resumeState?.elapsed ?? 0);
     // Monotonic clock for narration pacing, independent of the scored run time.
     this.narrationClock = 0;
@@ -212,11 +226,12 @@ export class GameSession {
     this.ghostAheadTime = 0;
     this.ghostNarrated = false;
     this.narration = new NarrationDirector({
-      onLine: (line) => { this.ui.setNarration(line); this.rememberNarrationVariants(); },
+      onLine: (line) => { this.ui.setNarration(line); this.rememberNarrationVariants(line); },
       onPreload: (ids) => this.events.emit('audio:narration-preload', { ids }),
       indexes: this.saves?.state?.game?.narrationVariants ?? null,
     });
     this.narration.setContext(this.currentZone);
+    this.beginNarrationRun();
     // Act 4's cinematic framing. Owned by the session rather than by a scene
     // because the bars outlive any single scene: they carry from the rejection
     // into the boss fight, and they have to answer to whoever holds control.
@@ -242,14 +257,9 @@ export class GameSession {
     } else {
       // A run opens on exactly one line. The starting zone's own intro is held
       // back until the player has climbed a little way into it.
-      this.narration.enqueue('start', {
-        once: true,
-        scope: 'climb',
-        kind: 'opening',
-        expiresIn: 12,
-        replaceKey: 'climb-opening',
-      });
+      this.queueOpeningLine();
       this.events.emit('audio:zone', { zone: this.currentZone });
+      if (this.modeConfig.theme) this.ui.showZoneBanner(this.modeConfig.theme.name);
     }
     this.ui.updateGameHud(this.snapshot());
     if (!votingOnly && this.currentZone === 'visual-novel' && !this.level.vnChoice) {
@@ -260,6 +270,108 @@ export class GameSession {
       this.queueClimbZoneIntro('visual-novel');
       this.ui.document.defaultView.setTimeout(() => this.ui.openVisualNovelChoice(), 350);
     }
+  }
+
+  applyPlayerTuning() {
+    Object.assign(this.player.tuning, this.modeConfig.player ?? {});
+  }
+
+  createFlood(startY) {
+    const climbedBefore = Number(this.saves?.state?.game?.completions ?? 0)
+      + Number(this.saves?.state?.game?.ratedCompletions ?? 0) > 0;
+    const flood = new SubmissionFlood(startY, { leashScale: climbedBefore ? 1 : FIRST_CLIMB_LEASH });
+    flood.baseline *= Number(this.modeConfig.floodMultiplier ?? 1);
+    flood.speed = flood.baseline;
+    return flood;
+  }
+
+  queueOpeningLine() {
+    const opening = {
+      once: true,
+      scope: 'climb',
+      kind: 'opening',
+      expiresIn: 12,
+      replaceKey: 'climb-opening',
+    };
+    if (this.mode === 'daily') this.narration.enqueue('dailyTheme', opening);
+    else this.narration.enqueue('start', opening);
+  }
+
+  // ---- lines tied to one particular thing ----------------------------------
+
+  /** Loads what has been heard and picks this run's repeat for each zone. */
+  beginNarrationRun() {
+    const game = this.saves?.state?.game;
+    this.heardLines = new Set(game?.heardLines ?? heardFromCursors(game?.narrationVariants));
+    this.spokenPlatforms = new Set();
+    this.spokenRivals = new Set();
+    const run = Number(game?.narrationRuns ?? 0);
+    if (game && !this.votingOnly) game.narrationRuns = run + 1;
+    const byZone = new Map();
+    for (const platform of this.level.platforms) {
+      if (!PLATFORM_LINES[platform.id]) continue;
+      if (!byZone.has(platform.zone)) byZone.set(platform.zone, []);
+      byZone.get(platform.zone).push(platform);
+    }
+    this.featuredPlatforms = new Set([...byZone.values()].map((list) => featuredPlatform(list, run)));
+  }
+
+  speakPlatform(platform) {
+    const entry = PLATFORM_LINES[platform.id];
+    if (!entry || this.spokenPlatforms.has(platform.id)) return false;
+    if (entry.choice && this.level.vnChoice !== entry.choice) return false;
+    const fresh = !this.heardLines.has(entry.land) || (entry.after && !this.heardLines.has(entry.after));
+    if (!fresh && !this.featuredPlatforms.has(platform.id)) return false;
+    if (!this.narration.playMoment(entry.land, { context: this.currentZone })) return false;
+    this.spokenPlatforms.add(platform.id);
+    return true;
+  }
+
+  speakPlatformCollapse(platform) {
+    const entry = PLATFORM_LINES[platform.id];
+    if (!entry?.after || !this.narration.seen.has(entry.land)) return false;
+    return this.narration.playMoment(entry.after, { context: this.currentZone, replaceKey: null, expiresIn: 6 });
+  }
+
+  speakRival(rival) {
+    const lines = RIVAL_LINES[rival.id];
+    if (!lines || this.spokenRivals.has(rival.id)) return false;
+    this.spokenRivals.add(rival.id);
+    const run = Number(this.saves?.state?.game?.narrationRuns ?? 0);
+    const line = lines.find((id) => !this.heardLines.has(id)) ?? lines[run % lines.length];
+    return this.narration.playMoment(line, { expiresIn: 6, replaceKey: 'rival' });
+  }
+
+  // ---- stars buy ratings back ----------------------------------------------
+
+  checkRatingBack() {
+    if (this.score.stars % STARS_PER_RATING !== 0) return false;
+    const x = this.player.x;
+    const y = this.player.y - this.cameraY - 30;
+    if (this.player.ratings < this.modeConfig.ratings) {
+      this.player.ratings += 1;
+      this.ui.showFloatingScore('RATING BACK ★', x - this.cameraX, y);
+      this.events.emit('audio:play', { name: 'win' });
+      this.narration.playMoment(RATING_BACK_LINE, { expiresIn: 8, replaceKey: null });
+      return true;
+    }
+    this.score.addEvent('spare-stars', SPARE_STARS_SCORE);
+    this.ui.showFloatingScore(`${STARS_PER_RATING} STARS +${SPARE_STARS_SCORE}`, x - this.cameraX, y);
+    return false;
+  }
+
+  // ---- the rest of the jam --------------------------------------------------
+
+  updateBoard() {
+    if (this.finished || this.phase === 'summit' || this.cinematicOwnsControl) return;
+    const passed = this.board.update(this.score.score);
+    if (!passed) return;
+    this.ui.showBoardPass?.(passed);
+    this.events.emit('audio:play', { name: 'stamp' });
+    // Act 4 is scripted end to end and has no room for a remark about points.
+    if (!['climb', 'feed'].includes(this.phase)) return;
+    if (passed.top) this.narration.play('boardTop', { now: this.narrationClock, once: true });
+    else if (this.board.passedThisRun >= 2) this.narration.play('overtake', { now: this.narrationClock, once: true });
   }
 
   applyModeOverrides() {
@@ -600,11 +712,15 @@ export class GameSession {
     this.level = createLevel();
     this.applyModeOverrides();
     this.player = new PlayerController({ startX: start.x, startY: start.y });
+    this.applyPlayerTuning();
     this.player.ratings = this.modeConfig.ratings;
     this.score = new ScoreSystem(null, this.modeConfig);
-    this.flood = new SubmissionFlood(start.y);
-    this.flood.baseline *= Number(this.modeConfig.floodMultiplier ?? 1);
-    this.flood.speed = this.flood.baseline;
+    this.board = new JamBoard();
+    this.flood = this.createFlood(start.y);
+    this.cameraX = 0;
+    this.companion = null;
+    this.feedSpoke = null;
+    this.floodWarned = false;
     this.cameraY = Math.max(0, start.y - 500);
     this.time = 0;
     this.hazardFallTimer = 0;
@@ -626,17 +742,31 @@ export class GameSession {
     this.hitGrace = 0;
     this.ghostRecording = []; this.nextGhostSampleAt = 0; this.ghostPlayback = null; this.ghostAheadTime = 0; this.ghostNarrated = false;
     this.ui.closeOverlay();
+    this.events.emit('audio:narration-stop');
+    this.narration.beginRun();
+    this.narration.setContext(this.currentZone);
+    this.beginNarrationRun();
+    this.queueOpeningLine();
+    this.events.emit('audio:zone', { zone: this.currentZone });
     this.persistRun();
   }
 
   update(delta) {
+    this.updateBoard();
     if (this.victoryHold) {
       this.victoryHold.seconds -= delta;
       // Real geometry, or the character falls through the world mid-celebration.
-      this.player.update(delta, { horizontal: 0 }, this.level.platforms.filter((p) => p.active !== false && p.collisionEnabled !== false));
+      // Act 3 celebrates in the feed. It used to be handed the climb's platforms
+      // and camera here, so winning dropped the player out of a black screen.
+      const inFeed = Boolean(this.result?.feed);
+      if (inFeed) this.phase = 'feed';
+      const ground = inFeed ? this.feedCollidables()
+        : this.level.platforms.filter((p) => p.active !== false && p.collisionEnabled !== false);
+      this.player.update(delta, { horizontal: 0 }, ground);
       this.updateLostStars(delta);
       this.renderer.render(this);
       this.ui.updateGameHud(this.snapshot());
+      if (inFeed) this.phase = 'complete';
       if (this.victoryHold.seconds <= 0) {
         const complete = this.victoryHold.complete;
         this.victoryHold = null;
@@ -907,6 +1037,7 @@ export class GameSession {
           platform.collapseTimer -= delta;
           if (platform.collapseTimer <= 0) {
             platform.active = false; platform.collapseTimer = null;
+            this.speakPlatformCollapse(platform);
             if (platform.id === 'scope-feature-complete') platform.respawnTimer = 5;
             else if (Number.isFinite(platform.respawnDelay)) platform.respawnTimer = platform.respawnDelay;
           }
@@ -1008,8 +1139,10 @@ export class GameSession {
     if (this.phase === 'voting') {
       if (platform.type === 'bounce-comment') { this.player.bounce(820); this.events.emit('audio:play', { name: 'bounce' }); }
       if (platform.type === 'skip-launch') { this.player.bounce(920); this.events.emit('audio:play', { name: 'bounce' }); }
+      if (platform.id === 'scope-fishing') this.narration.play('descentFishing', { now: this.narrationClock, once: true });
       return;
     }
+    this.speakPlatform(platform);
     const points = this.score.landPlatform(platform);
     if (points) this.ui.showFloatingScore(`+${points}`, this.player.x + 20, this.player.y - this.cameraY);
     // The companion answers the platform the player is standing on.
@@ -1076,6 +1209,7 @@ export class GameSession {
         this.ui.showFloatingScore(`+${points}`, starX, starY - this.cameraY);
         if (this.score.stars === 1) this.queueClimbReaction('firstStar', { once: true, expiresIn: 5, replaceKey: 'first-star-reaction' });
         if (this.score.multiplier >= 5) this.queueClimbReaction('combo', { expiresIn: 3, replaceKey: 'combo-reaction' });
+        this.checkRatingBack();
       }
     }
   }
@@ -1310,7 +1444,8 @@ export class GameSession {
         y: (entry.runtimeY ?? entry.y) - 88,
         platformId: entry.id,
       };
-      this.flood.resetBelow(this.lastCheckpoint.y);
+      // Entering a zone used to shove the flood 900px back down, eight times a
+      // climb, which is most of why nobody ever saw it.
     }
     if (climbingUp && !this.completedZones.has(previous)) {
       this.completedZones.add(previous);
@@ -1395,7 +1530,7 @@ export class GameSession {
   }
 
   finalizeFirstPlace() {
-    if (this.practice || this.mode === 'remix') { this.finish(true); return; }
+    if (this.practice || this.mode === 'remix' || this.mode === 'daily') { this.finish(true); return; }
     // The closing five lines land over the voting offer. A finished run stops
     // pumping the queue, so they are only scheduled on the path that keeps
     // running.
@@ -1443,6 +1578,7 @@ export class GameSession {
   commitClimbCompletion(won) {
     if (won) this.score.finish(this.time, this.player.ratings, { practice: this.practice });
     const save = this.saves.state;
+    if (this.mode === 'daily') return this.commitDaily(won);
     const scoreKey = this.mode === 'rated' ? 'ratedBestScore' : this.mode === 'remix' ? 'remixBestScore' : this.practice ? 'practiceBestScore' : 'bestScore';
     const timeKey = this.mode === 'rated' ? 'ratedBestTime' : this.mode === 'remix' ? 'remixBestTime' : this.practice ? 'practiceBestTime' : 'bestTime';
     const completionKey = this.mode === 'rated' ? 'ratedCompletions' : this.mode === 'remix' ? 'remixCompletions' : this.practice ? 'practiceCompletions' : 'completions';
@@ -1482,6 +1618,22 @@ export class GameSession {
       won, isBest: isBestScore, isBestScore, isBestTime, score: this.score.score, time: this.time,
       multiplier: this.score.highestMultiplier, stars: this.score.stars, nearMisses: this.score.nearMisses,
       hits: this.score.hits, ratings: this.player.ratings, practice: this.practice, mode: this.mode,
+    };
+  }
+
+  // Today's Theme changes a rule, so it keeps its own record and touches no
+  // Clean, Rated, or lifetime number, and never the ghost.
+  commitDaily(won) {
+    const { game } = this.saves.state;
+    const daily = won ? recordDaily(game, this.dailyKey, this.score.score) : null;
+    game.activeRun = null;
+    this.saves.save();
+    return {
+      won, isBest: Boolean(daily?.isBest), isBestScore: Boolean(daily?.isBest), isBestTime: false,
+      score: this.score.score, time: this.time,
+      multiplier: this.score.highestMultiplier, stars: this.score.stars, nearMisses: this.score.nearMisses,
+      hits: this.score.hits, ratings: this.player.ratings, practice: false, mode: 'daily',
+      theme: this.modeConfig.theme, daily,
     };
   }
 
@@ -1636,6 +1788,8 @@ export class GameSession {
     this.feedCheckpoint = this.feed.checkpoints[0];
     this.feedDefeated = 0;
     this.feedTime = 0;
+    this.feedSpoke = {};
+    this.spokenRivals = new Set();
     this.hasBoomerang = false;
     this.boomerang = null;
     this.feedTutorial = null;
@@ -3120,8 +3274,18 @@ export class GameSession {
     this.feedEdgeX = Math.max(this.feedEdgeX + FEED_SCROLL_SPEED * delta, this.feedFurthestX - FEED_EDGE_WINDOW);
     // Reactive commentary on what Act 3 actually adds. One shot each per run, so
     // the narrator notices a thing once rather than repeating himself at it.
-    if (!this.feedSpoke) this.feedSpoke = {};
-    if (!this.feedSpoke.combat && this.feed.platforms.some((item) => item.gateGroup
+    for (const rival of this.feed.rivals) {
+      if (rival.defeated) continue;
+      const ahead = rival.runtimeX - this.player.x;
+      if (ahead < 0 || ahead > 640) continue;
+      if (rival.advert) {
+        if (!this.feedSpoke.advert) {
+          this.feedSpoke.advert = true;
+          this.narration.play('popupAd', { now: this.narrationClock, priority: true });
+        }
+      } else this.speakRival(rival);
+    }
+    if (!this.feedSpoke.combat && this.feed.platforms.some((item) => item.gateGroup && !item.advert
       && !gateIsOpen(this.feed, item.gateGroup) && Math.abs(item.x - this.player.x) < 320)) {
       this.feedSpoke.combat = true;
       this.narration.play('feedCombat', { now: this.narrationClock, priority: true });
@@ -3140,6 +3304,8 @@ export class GameSession {
     this.checkFeedStrike();
     this.updateBoomerang(delta);
     this.updateGhost(delta);
+    this.score.update(delta);
+    this.checkFeedStars();
     this.checkFeedPowerup();
     this.updateFeedCheckpoint();
     this.checkFeedEdge();
@@ -3286,12 +3452,36 @@ export class GameSession {
     rival.hits -= 1;
     if (rival.hits > 0) { this.events.emit('audio:play', { name: 'bounce' }); return false; }
     rival.defeated = true;
+    if (rival.advert) {
+      this.score.addEvent('advert-closed', FEED_ADVERT_SCORE, { id: rival.id });
+      this.events.emit('audio:play', { name: 'pin' });
+      this.ui.showFloatingScore(`AD CLOSED +${FEED_ADVERT_SCORE}`, rival.runtimeX - this.cameraX, rival.runtimeY);
+      if (!this.feedSpoke?.advertClosed) {
+        if (this.feedSpoke) this.feedSpoke.advertClosed = true;
+        this.narration.play('popupClosed', { now: this.narrationClock, priority: true });
+      }
+      return true;
+    }
     this.feedDefeated += 1;
+    this.score.rivalCombo();
     this.score.addEvent('rival-cleared', FEED_RIVAL_SCORE, { id: rival.id });
     this.events.emit('audio:play', { name: 'stamp' });
     this.ui.showFloatingScore(`CLEARED +${FEED_RIVAL_SCORE}`, rival.runtimeX - this.cameraX, rival.runtimeY);
     this.narration.play('feed', { now: this.narrationClock, priority: true });
     return true;
+  }
+
+  checkFeedStars() {
+    const centreX = this.player.x + this.player.width / 2;
+    const centreY = this.player.y + this.player.height / 2;
+    for (const star of this.feed.stars) {
+      if (star.collected || Math.hypot(centreX - star.x, centreY - star.y) > 48) continue;
+      star.collected = true;
+      const points = this.score.collectStar(star);
+      this.events.emit('audio:play', { name: this.score.multiplier >= 4 ? 'combo' : 'star' });
+      this.ui.showFloatingScore(`+${points}`, star.x - this.cameraX, star.y);
+      this.checkRatingBack();
+    }
   }
 
   checkFeedPowerup() {
@@ -3335,6 +3525,7 @@ export class GameSession {
   applyFeedHit(source) {
     if (this.hitGrace > 0) return;
     if (!this.invincible) this.player.ratings = Math.max(0, this.player.ratings - 1);
+    this.score.takeHit('feed');
     this.spawnLostStars(1);
     this.hitGrace = 2.1;
     this.player.stun = 0.5;
@@ -3414,7 +3605,9 @@ export class GameSession {
       failed: !won,
       seconds: this.feedTime,
       cleared: this.feedDefeated,
-      totalRivals: this.feed.rivals.length,
+      totalRivals: this.feed.rivals.filter((rival) => !rival.advert).length,
+      stars: this.feed.stars.filter((star) => star.collected).length,
+      totalStars: this.feed.stars.length,
       ratings: this.player.ratings,
       bestTime: Number(save.feedBestTime ?? this.feedTime),
       bossUnlocked: Boolean(save.bossUnlocked),
@@ -3439,9 +3632,11 @@ export class GameSession {
   // Stored as soon as a line is spoken rather than through persistRun, which
   // skips the voting and summit phases and the non-continuable run modes. A
   // replay should open on fresh narration even if this run is abandoned.
-  rememberNarrationVariants() {
+  rememberNarrationVariants(line = null) {
+    if (line?.id) this.heardLines?.add(line.id);
     if (!this.saves?.state?.game) return false;
     this.saves.state.game.narrationVariants = this.narration.variantSnapshot();
+    this.saves.state.game.heardLines = [...(this.heardLines ?? [])];
     return this.saves.save();
   }
 
@@ -3510,6 +3705,9 @@ export class GameSession {
     // Same reasoning as touchContext: attached to whichever branch returns, so
     // the finisher prompt can name the right control in every phase.
     state.inputMethod = this.inputMethod;
+    state.board = this.board?.chip(this.score.score) ?? null;
+    state.ratingMax = Number(this.modeConfig.ratings ?? 3);
+    state.starsToRating = STARS_PER_RATING - (this.score.stars % STARS_PER_RATING);
     return state;
   }
 
@@ -3581,7 +3779,11 @@ export class GameSession {
       score: this.score.score,
       multiplier: votingDisplay ? 1 : this.score.multiplier,
       ratings: this.player.ratings,
-      time: votingDisplay ? Number(this.result?.votingTime ?? this.votingTime) : this.time,
+      // The feed has its own clock. Falling through to the climb's left the HUD
+      // frozen on a time from two acts ago.
+      time: votingDisplay
+        ? Number(this.result?.votingTime ?? this.votingTime)
+        : this.phase === 'feed' || this.result?.feed ? this.feedTime : this.time,
       zone: getZoneForY(this.player.y), practice: this.practice, mode: votingDisplay ? 'voting' : this.mode,
       phase: this.phase, floodDistance: pressureDistance,
       animation: this.player.animationState(pressureDistance), pins: this.sortPins.size,
@@ -3601,7 +3803,7 @@ export class GameSession {
       // the player to descend.
       feedProgress: this.phase === 'feed' ? feedProgress(this.player.x) : 0,
       feedCleared: this.phase === 'feed' ? this.feedDefeated : 0,
-      feedRivalTotal: this.phase === 'feed' ? (this.feed?.rivals?.length ?? 0) : 0,
+      feedRivalTotal: this.phase === 'feed' ? (this.feed?.rivals?.filter((rival) => !rival.advert).length ?? 0) : 0,
     };
   }
 }

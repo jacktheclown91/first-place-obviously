@@ -107,6 +107,7 @@ export class WorldMaterialRenderer {
     if (type === 'feed-floor') return 'drawFeedDeck';
     if (type === 'feed-card') return 'drawFeedCard';
     if (type === 'feed-gate') return 'drawFeedGate';
+    if (type === 'feed-advert') return 'drawFeedAdvert';
     if (type === 'feed-finish') return 'drawFeedSlot';
     return 'drawFallback';
   }
@@ -124,7 +125,7 @@ export class WorldMaterialRenderer {
 
   label(ctx, text, x, y, size = 14, align = 'left', color = INK) {
     if (!text) return;
-    ctx.fillStyle = color; ctx.font = `1000 ${size}px ui-monospace, monospace`; ctx.textAlign = align; ctx.fillText(text, x, y);
+    ctx.fillStyle = color; ctx.font = `1000 ${size}px ui-monospace, Consolas, Menlo, monospace`; ctx.textAlign = align; ctx.fillText(text, x, y);
   }
 
   // A label that shrinks to fit rather than overrunning its paper.
@@ -136,10 +137,10 @@ export class WorldMaterialRenderer {
   fitLabel(ctx, text, x, y, size, maxWidth, align = 'center', color = INK) {
     if (!text) return;
     let chosen = size;
-    ctx.font = `1000 ${chosen}px ui-monospace, monospace`;
+    ctx.font = `1000 ${chosen}px ui-monospace, Consolas, Menlo, monospace`;
     while (chosen > 9 && ctx.measureText(text).width > maxWidth) {
       chosen -= 1;
-      ctx.font = `1000 ${chosen}px ui-monospace, monospace`;
+      ctx.font = `1000 ${chosen}px ui-monospace, Consolas, Menlo, monospace`;
     }
     ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(text, x, y);
   }
@@ -166,6 +167,19 @@ export class WorldMaterialRenderer {
     ctx.fillStyle = '#efc353';
     for (let pip = 0; pip < 5; pip += 1) ctx.fillRect(p.width - 74 + pip * 13, p.height - 17, 9, 6);
     this.fitLabel(ctx, p.title, 52, 28, 16, p.width - 136, 'left', INK);
+  }
+
+  drawFeedAdvert(ctx, p) {
+    this.shadow(ctx, p.width, p.height);
+    ctx.fillStyle = '#efe6d4'; ctx.fillRect(0, 0, p.width, p.height);
+    ctx.fillStyle = '#2f6f8f'; ctx.fillRect(0, 0, p.width, 46);
+    ctx.strokeStyle = '#241a20'; ctx.lineWidth = 5; ctx.strokeRect(2, 2, p.width - 4, p.height - 4);
+    this.label(ctx, 'ADVERT', 16, 31, 17, 'left', '#f3efe2');
+    ctx.fillStyle = '#e0486b'; ctx.fillRect(16, 62, p.width - 32, 62);
+    this.fitLabel(ctx, p.title, p.width / 2, 100, 18, p.width - 48, 'center', '#fff6e0');
+    this.label(ctx, 'You have won one rating.', p.width / 2, 146, 13, 'center', '#3a2b31');
+    ctx.fillStyle = '#76a552'; ctx.fillRect(48, 160, p.width - 96, 34); ctx.lineWidth = 3; ctx.strokeRect(48, 160, p.width - 96, 34);
+    this.label(ctx, 'NOT A BUTTON', p.width / 2, 182, 14, 'center', '#1d2f10');
   }
 
   drawFeedGate(ctx, p) {
@@ -352,13 +366,19 @@ export class WorldMaterialRenderer {
 
   drawTrendBooth(ctx, p) {
     ctx.fillStyle = '#56203d'; ctx.fillRect(8, 8, p.width, p.height); ctx.fillStyle = '#cf6797'; ctx.fillRect(0, 0, p.width, p.height); ctx.strokeStyle = '#4a172f'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, p.width - 4, p.height - 4);
-    for (let x = -15; x < p.width; x += 56) { ctx.fillStyle = x % 112 ? '#f1b0cb' : '#702647'; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 28, -38); ctx.lineTo(x + 56, 0); ctx.closePath(); ctx.fill(); }
+    // Bunting hangs under the stall. It used to stand on top as a row of spikes,
+    // on a platform the player is supposed to land on.
+    for (let x = 0, flag = 0; x + 44 <= p.width; x += 44, flag += 1) {
+      ctx.fillStyle = flag % 2 ? '#f1b0cb' : '#8a2f57';
+      ctx.beginPath(); ctx.moveTo(x, p.height); ctx.lineTo(x + 44, p.height); ctx.lineTo(x + 22, p.height + 26); ctx.closePath(); ctx.fill();
+    }
     this.fitLabel(ctx, p.title, p.width / 2, 32, 17, p.width - 30, 'center', '#43162d');
   }
 
   drawOpinionLauncher(ctx, p) {
     ctx.fillStyle = '#351326'; ctx.fillRect(0, 0, p.width, p.height); ctx.strokeStyle = '#dd78a6'; ctx.lineWidth = 5; ctx.strokeRect(2, 2, p.width - 4, p.height - 4);
-    for (let x = 38; x < p.width - 20; x += 86) { ctx.fillStyle = '#ef9ebf'; ctx.beginPath(); ctx.moveTo(x, -32); ctx.lineTo(x + 32, 0); ctx.lineTo(x - 18, 0); ctx.closePath(); ctx.fill(); }
+    // Launch tubes point down and out, so the top reads as somewhere to stand.
+    for (let x = 38; x < p.width - 20; x += 86) { ctx.fillStyle = '#ef9ebf'; ctx.fillRect(x - 11, p.height, 22, 15); ctx.fillStyle = '#4a172f'; ctx.fillRect(x - 7, p.height + 9, 14, 6); }
     this.label(ctx, p.title, p.width / 2, 31, 13, 'center', '#f8d9e6');
   }
 

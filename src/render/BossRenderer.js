@@ -1,5 +1,7 @@
 import { ratingLabel, SHIELD_DISC_HITS } from '../game/BossArena.js';
 import { axeBubbleAt } from '../game/AxeBlameScene.js';
+import { drawFace } from './RivalPortraits.js';
+import { drawDangerBurst } from './DangerBurst.js';
 
 // Act 4's stage. Drawn as a physical awards podium rather than a fight arena,
 // because the thing attacking you is a rival submission card that reviewed well.
@@ -11,15 +13,7 @@ export class BossRenderer {
   drawDangerAura(ctx, x, y, radiusX, radiusY) {
     ctx.save();
     ctx.translate(x, y);
-    ctx.globalAlpha = 0.32;
-    ctx.strokeStyle = '#ff4d4d';
-    ctx.shadowColor = '#ff3b3b';
-    ctx.shadowBlur = 12;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    drawDangerBurst(ctx, radiusX, radiusY);
     ctx.restore();
   }
 
@@ -108,7 +102,7 @@ export class BossRenderer {
       ctx.fillStyle = '#2c343b';
       ctx.fillRect(panel.x, panel.y, 250, 26);
       ctx.fillStyle = '#4a555e';
-      ctx.font = '1000 13px ui-monospace, monospace';
+      ctx.font = '1000 13px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'left';
       ctx.fillText('CRAFTING', panel.x + 10, panel.y + 18);
       // A crack across it, so it reads as discarded rather than merely dimmed.
@@ -202,17 +196,17 @@ export class BossRenderer {
       const age = Math.max(0, 1 - wave.life);
       ctx.save();
       ctx.globalAlpha = Math.max(0, 0.7 - age);
-      ctx.strokeStyle = '#f0d27a';
-      ctx.shadowColor = '#ff3b3b';
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 7;
-      for (const direction of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(wave.x, g - 4);
-        ctx.lineTo(wave.x + direction * age * 620, g - 46);
-        ctx.stroke();
+      // Red underneath, gold on top: the outline is what says it hurts.
+      for (const [color, lineWidth] of [['#ff4d4d', 15], ['#f0d27a', 7]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        for (const direction of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(wave.x, g - 4);
+          ctx.lineTo(wave.x + direction * age * 620, g - 46);
+          ctx.stroke();
+        }
       }
-      ctx.shadowBlur = 0;
       ctx.restore();
     }
   }
@@ -263,8 +257,7 @@ export class BossRenderer {
     ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
 
     // Cover art block and five smug stars.
-    ctx.fillStyle = '#33586b';
-    ctx.fillRect(x + 18, y + 18, 108, 78);
+    this.drawBossFace(ctx, boss, x + 18, y + 18, time);
     ctx.fillStyle = '#f3c85b';
     for (let pip = 0; pip < 5; pip += 1) {
       ctx.beginPath();
@@ -280,15 +273,47 @@ export class BossRenderer {
     }
 
     ctx.fillStyle = '#f4ecd8';
-    ctx.font = '1000 21px ui-monospace, monospace';
+    ctx.font = '1000 21px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(boss.name, x + 18, y + 124);
     ctx.fillStyle = '#9fb6c2';
-    ctx.font = '1000 15px ui-monospace, monospace';
+    ctx.font = '1000 15px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText(boss.tagline, x + 18, y + 148);
     ctx.fillText(boss.ratings, x + 18, y + 172);
 
     if (boss.shielded) this.drawShield(ctx, boss, time);
+    ctx.restore();
+  }
+
+  // The cover art is its face. It starts the fight smug, closes its eyes while
+  // the critics agree with it, and stops enjoying itself in the last phase.
+  drawBossFace(ctx, boss, x, y, time) {
+    const width = 108;
+    const height = 78;
+    const desperate = boss.phaseIndex >= 2;
+    ctx.save();
+    ctx.fillStyle = desperate ? '#a3473a' : boss.shielded ? '#b8902f' : '#4f8fb8';
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeStyle = '#241a20';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, y, width, height);
+    ctx.translate(x + width / 2, y + height / 2 + (desperate ? Math.sin(time * 26) * 1.5 : Math.sin(time * 2) * 2));
+    const face = boss.stunTimer > 0
+      ? { eyes: 'dizzy', mouth: 'wobble' }
+      : desperate
+        ? { mouth: 'shout', brow: 0.7, look: Math.sin(time * 3) }
+        : boss.shielded
+          ? { eyes: 'closed', mouth: 'smirk' }
+          : { mouth: boss.attackTimer < 0.45 ? 'grin' : 'smirk', brow: boss.attackTimer < 0.45 ? 0.4 : 0, look: Math.sin(time * 0.9) };
+    drawFace(ctx, 44, face);
+    if (desperate) {
+      ctx.fillStyle = '#9fd3e6';
+      ctx.strokeStyle = '#241a20';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(40, -26); ctx.lineTo(46, -12); ctx.lineTo(34, -12);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -346,7 +371,7 @@ export class BossRenderer {
    */
   drawBubbleAt(ctx, text, sx, sy, { width = 1280, height = 720, theme = 'zip' } = {}) {
     ctx.save();
-    ctx.font = '1000 15px ui-monospace, monospace';
+    ctx.font = '1000 15px ui-monospace, Consolas, Menlo, monospace';
     const w = Math.min(width - 32, Math.max(90, ctx.measureText(text).width + 30));
     const h = 42;
     const x = Math.max(16, Math.min(width - w - 16, sx - w / 2));
@@ -403,12 +428,12 @@ export class BossRenderer {
     ctx.fillStyle = 'rgba(12,16,20,.82)';
     ctx.fillRect(barX - 14, 44, barWidth + 28, 66);
     ctx.fillStyle = '#9fb6c2';
-    ctx.font = '1000 14px ui-monospace, monospace';
+    ctx.font = '1000 14px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText('AVERAGE RATING', barX, 66);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#f3c85b';
-    ctx.font = '1000 26px ui-monospace, monospace';
+    ctx.font = '1000 26px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText(ratingLabel(boss.rating), barX + barWidth, 70);
 
     const fill = Math.max(0, Math.min(1, boss.rating / boss.maxRating));
@@ -419,7 +444,7 @@ export class BossRenderer {
     const phaseLabel = ['OVERWHELMINGLY POSITIVE', 'CRITICAL ACCLAIM', 'DESPERATE'][boss.phaseIndex] ?? '';
     if (phaseLabel) {
       ctx.fillStyle = boss.shielded ? '#f3c85b' : '#9fb6c2';
-      ctx.font = '1000 13px ui-monospace, monospace';
+      ctx.font = '1000 13px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(phaseLabel, width / 2, 128);
     }
@@ -443,7 +468,7 @@ export class BossRenderer {
       ctx.fillStyle = '#f3c85b';
       ctx.fillRect(meterX, meterY, meterWidth * (hits / SHIELD_DISC_HITS), 14);
       ctx.fillStyle = '#f3c85b';
-      ctx.font = '1000 14px ui-monospace, monospace';
+      ctx.font = '1000 14px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(`WEAR DOWN THE ACCLAIM — HIT IT WITH THE DISC (${hits}/${SHIELD_DISC_HITS})`, width / 2, meterY + 28);
     }

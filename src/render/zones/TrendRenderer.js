@@ -75,7 +75,7 @@ export function drawTrendScenery(ctx, zone, state) {
   ctx.strokeStyle = '#8d2f57'; ctx.lineWidth = 4;
   ctx.strokeRect(-92, -34, 184, 60);
   ctx.fillStyle = '#8d2f57';
-  ctx.font = '1000 25px ui-monospace, monospace';
+  ctx.font = '1000 25px ui-monospace, Consolas, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.fillText('TRENDING', 0, 6);
   ctx.restore();
@@ -90,7 +90,7 @@ export function drawTrendScenery(ctx, zone, state) {
     { x: 430, y: centreY + 430, text: '#7 ↑' },
   ];
   ctx.fillStyle = '#f0a6c0';
-  ctx.font = '1000 30px ui-monospace, monospace';
+  ctx.font = '1000 30px ui-monospace, Consolas, Menlo, monospace';
   ctx.textAlign = 'center';
   for (const marker of markers) {
     const drift = ((time * 14 + marker.x) % 90) - 45;

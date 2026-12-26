@@ -314,6 +314,7 @@ export class GameRenderer {
     this.effects.drawRatingPips(ctx, state.player, state.player.ratings, worldTime);
     this.effects.drawLostStars(ctx, state.lostStars);
     ctx.restore();
+    if (state.phase === 'climb') this.effects.drawFloodWarning(ctx, state.flood.y - state.player.y, this.width, this.height, state.time);
     this.effects.drawRankEdge(ctx, this.height, state.phase === 'voting' ? 'DOWN' : 'UP');
     this.effects.drawTexture(ctx, zone, this.width, this.height);
   }

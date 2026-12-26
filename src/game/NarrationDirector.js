@@ -1,5 +1,6 @@
 import { NARRATION_LINES } from '../data/narration-lines.js';
 import { narrationAudioFor } from '../data/audio-manifest.js';
+import { findCue, poolFor } from '../data/narration-landmarks.js';
 
 const AMBIENT_FLOOR = 2.5;
 const SUBTITLE_SECONDS_MIN = 2;
@@ -42,7 +43,7 @@ export class NarrationDirector {
   variantSnapshot() { return Object.fromEntries(this.indexes); }
 
   selectCue(group, once) {
-    const cues = NARRATION_LINES[group] ?? [];
+    const cues = poolFor(group);
     if (!cues.length) return null;
     const index = this.indexes.get(group) ?? 0;
     const cue = cues[index % cues.length];
@@ -205,6 +206,20 @@ export class NarrationDirector {
     return this.addQueueEntry(this.makeQueueEntry(group, options));
   }
 
+  /**
+   * Queues one named line, for a joke about one particular thing. It never cuts
+   * anyone off, and it gives up quickly: a remark about a platform is only funny
+   * while the player is still near it.
+   */
+  playMoment(cueId, { context = null, expiresIn = 4.5, replaceKey = 'moment', kind = 'moment' } = {}) {
+    const found = findCue(cueId);
+    if (!found || this.seen.has(cueId)) return false;
+    const selection = { cue: found.cue, index: found.index, onceKey: cueId, commitCursor: false };
+    return this.addQueueEntry(this.makeQueueEntry(found.group, {
+      context, expiresIn, replaceKey, kind, scope: 'climb', gap: SCRIPT_GAP_SECONDS,
+    }, selection));
+  }
+
   // Scripted groups are not variant pools: every line belongs to this scene and
   // must play now, in author order, exactly once. The prior code called play()
   // once and then reserved scene time for lines that never fired.
@@ -279,6 +294,15 @@ export class NarrationDirector {
   reset() {
     this.queue.length = 0;
     this.speaking = null;
+  }
+
+  // "Once" means once a run. The set used to outlive a restart, so after a few
+  // retries the opening line and every zone intro had gone quiet for good.
+  beginRun() {
+    this.reset();
+    this.seen.clear();
+    this.lastGroupAt.clear();
+    this.lastLineAt = -99;
   }
 
   resetGroup(group) { this.indexes.set(group, 0); }

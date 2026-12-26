@@ -70,6 +70,17 @@ export class App {
       else { this.saves.state.game.activeRun = null; this.saves.save(); }
       await this.scenes.go('runtime', { startZone: 'upload', mode: 'rated' });
     });
+    this.events.on('ui:daily-session', async () => {
+      if (!this.viewport.canPlay()) { this.ui.openPortraitNotice(); return; }
+      await this.audio.unlock().catch(() => false);
+      if (!this.saves.load()) this.saves.createNew();
+      await this.scenes.go('runtime', { startZone: 'upload', mode: 'daily' });
+    });
+    this.events.on('ui:recordings-open', () => this.ui.openRecordings(this.saves.load()));
+    this.events.on('ui:recording-play', ({ id }) => this.playRecordings([id]));
+    this.events.on('ui:recordings-play-all', () => this.playRecordings(this.ui.recordingIds()));
+    this.events.on('audio:narration-end', ({ id }) => this.advanceRecordings(id));
+    this.events.on('audio:narration-failed', ({ id }) => this.advanceRecordings(id));
     this.events.on('ui:remix-session', async () => {
       if (!this.viewport.canPlay()) { this.ui.openPortraitNotice(); return; }
       await this.audio.unlock().catch(() => false);
@@ -240,6 +251,31 @@ export class App {
     });
   }
 
+  // The recordings page plays the same files through the same voice channel, so
+  // the player's narration volume applies and the music steps back as usual.
+  async playRecordings(ids) {
+    this.recordings = null;
+    this.audio.stopNarration();
+    await this.audio.unlock().catch(() => false);
+    this.recordings = [...ids];
+    this.advanceRecordings();
+  }
+
+  advanceRecordings(finishedId = null) {
+    if (!this.recordings || (finishedId && finishedId !== this.recordingId)) return;
+    this.recordingId = this.recordings.shift() ?? null;
+    this.ui.markRecording(this.recordingId);
+    if (!this.recordingId) { this.recordings = null; return; }
+    if (!this.audio.playNarration(this.recordingId)) { this.recordings = null; this.ui.markRecording(null); this.ui.toast('Sound is not available in this browser right now.'); }
+  }
+
+  stopRecordings() {
+    if (!this.recordings && !this.recordingId) return;
+    this.recordings = null;
+    this.recordingId = null;
+    this.audio.stopNarration();
+  }
+
   pause() {
     if (this.scenes.currentName !== 'runtime') return;
     this.loop.setPaused(true);
@@ -247,6 +283,7 @@ export class App {
   }
 
   resume() {
+    this.stopRecordings();
     this.ui.closeOverlay();
     this.loop.setPaused(false);
   }

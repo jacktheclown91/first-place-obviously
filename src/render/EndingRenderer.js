@@ -69,7 +69,7 @@ export class EndingRenderer {
     ctx.lineWidth = 5;
     ctx.strokeRect(cardX, slotY, cardW, 84);
     ctx.fillStyle = '#f3c85b';
-    ctx.font = '1000 34px ui-monospace, monospace';
+    ctx.font = '1000 34px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(`#${scene.displayedRank}`, cardX + 22, slotY + 54);
     ctx.restore();
@@ -88,15 +88,15 @@ export class EndingRenderer {
     ctx.fillStyle = '#63c4d5';
     ctx.fillRect(cardX + 110, cardY + 14, 52, 48);
     ctx.fillStyle = '#123039';
-    ctx.font = '1000 15px ui-monospace, monospace';
+    ctx.font = '1000 15px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('ZIP', cardX + 136, cardY + 44);
     ctx.fillStyle = '#172126';
-    ctx.font = '1000 21px ui-monospace, monospace';
+    ctx.font = '1000 21px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText('FIRST PLACE, OBVIOUSLY', cardX + 180, cardY + 36);
     ctx.fillStyle = '#6b6355';
-    ctx.font = '1000 12px ui-monospace, monospace';
+    ctx.font = '1000 12px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText(scene.submissionTag || 'high-score · platformer', cardX + 180, cardY + 58);
 
     if (scene.stamped) {
@@ -107,7 +107,7 @@ export class EndingRenderer {
       ctx.lineWidth = 4;
       ctx.strokeRect(-58, -22, 116, 44);
       ctx.fillStyle = '#b4483a';
-      ctx.font = '1000 17px ui-monospace, monospace';
+      ctx.font = '1000 17px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillText('FIRST', 0, 6);
       ctx.restore();
@@ -130,7 +130,7 @@ export class EndingRenderer {
     ctx.fillStyle = '#b4483a';
     ctx.beginPath(); ctx.arc(x + 30, 127, 11, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#172126';
-    ctx.font = '1000 17px ui-monospace, monospace';
+    ctx.font = '1000 17px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText('1 NEW SUBMISSION', x + 52, 133);
     ctx.restore();
@@ -154,15 +154,15 @@ export class EndingRenderer {
     ctx.fillStyle = '#9a8f7a';
     ctx.fillRect(cardX + 110, y + 14, 52, 48);
     ctx.fillStyle = '#172126';
-    ctx.font = '1000 21px ui-monospace, monospace';
+    ctx.font = '1000 21px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText('UNTITLED_JAM_GAME', cardX + 180, y + 36);
     ctx.fillStyle = '#6b6355';
-    ctx.font = '1000 12px ui-monospace, monospace';
+    ctx.font = '1000 12px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText('submitted 4 seconds ago', cardX + 180, y + 58);
     // The new #1 marker.
     ctx.fillStyle = '#f3c85b';
-    ctx.font = '1000 34px ui-monospace, monospace';
+    ctx.font = '1000 34px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText('#1', cardX + 22, y + 52);
     ctx.restore();
   }
@@ -175,7 +175,7 @@ export class EndingRenderer {
     ctx.save();
     ctx.globalAlpha = 0.9;
     ctx.fillStyle = '#f3c85b';
-    ctx.font = '1000 46px ui-monospace, monospace';
+    ctx.font = '1000 46px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(text, width / 2, height - 92);
     ctx.restore();

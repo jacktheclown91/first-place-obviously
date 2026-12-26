@@ -323,6 +323,28 @@ export const NARRATION_LINES = Object.freeze({
     cue('NAR_IDLE_003', 'I can hear somebody else finishing their game.', 'idle', { cooldown: 20 }),
     cue('NAR_IDLE_004', 'Any time now. No rush. Except, you know, the rush.', 'idle', { cooldown: 20 }),
   ]),
+  // --- Added in 1.1.0 and not recorded yet ----------------------------------
+  // These show as subtitles until James records them. They are listed in
+  // docs/NARRATOR_RECORDING_SCRIPT.md with everything else.
+  overtake: Object.freeze([
+    cue('NAR_BOARD_001', 'We passed somebody. Don\'t wave.', 'overtake', { priority: 60, cooldown: 20 }),
+    cue('NAR_BOARD_002', 'Another one behind us. They worked hard on that. Anyway.', 'overtake', { priority: 60, cooldown: 20 }),
+  ]),
+  boardTop: Object.freeze([
+    cue('NAR_BOARD_003', 'Top of the board. I made the board up. Still counts.', 'boardTop', { priority: 80, cooldown: 0 }),
+  ]),
+  popupAd: Object.freeze([
+    cue('NAR_AD_001', 'A pop-up. On our page. Hit the X.', 'popupAd', { zone: 'feed', priority: 80, cooldown: 0 }),
+  ]),
+  popupClosed: Object.freeze([
+    cue('NAR_AD_002', 'It was the real X. I\'m as surprised as you.', 'popupClosed', { zone: 'feed', priority: 80, cooldown: 0 }),
+  ]),
+  dailyTheme: Object.freeze([
+    cue('NAR_DAILY_001', 'New theme today. Same website. Good luck.', 'dailyTheme', { priority: 100, cooldown: 0 }),
+  ]),
+  descentFishing: Object.freeze([
+    cue('NAR_DESCENT_001', 'Fishing\'s back. Nobody told the fish.', 'descentFishing', { zone: 'scope', priority: 70, cooldown: 0 }),
+  ]),
   // These four moments used to write their text straight to the subtitle strip,
   // bypassing the director entirely: they could not rotate, could not be voiced,
   // and could clobber a line that was still being spoken.

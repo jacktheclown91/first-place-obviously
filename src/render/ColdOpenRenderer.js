@@ -32,7 +32,7 @@ export class ColdOpenRenderer {
     if (star) this.drawStar(ctx, star, time);
     if (scene.interactive && star?.landed) {
       ctx.fillStyle = '#f3c85b';
-      ctx.font = '1000 17px ui-monospace, monospace';
+      ctx.font = '1000 17px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillText('TAKE IT', 640, 556);
     }
@@ -140,7 +140,7 @@ export class ColdOpenRenderer {
     ctx.restore();
     if (star.landed) {
       ctx.fillStyle = '#f3c85b';
-      ctx.font = '1000 22px ui-monospace, monospace';
+      ctx.font = '1000 22px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillText('SUPER SPECIAL STAR', star.x, star.y - 98);
     }
@@ -161,11 +161,11 @@ export class ColdOpenRenderer {
     ctx.lineWidth = 5;
     ctx.strokeRect(x, y, w, h);
     ctx.fillStyle = '#172126';
-    ctx.font = '1000 26px ui-monospace, monospace';
+    ctx.font = '1000 26px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText('UPDATE NOTES', x + 34, y + 56);
     const struck = ['Inventory', 'Crafting', 'Equipment', 'Item durability'];
-    ctx.font = '1000 20px ui-monospace, monospace';
+    ctx.font = '1000 20px ui-monospace, Consolas, Menlo, monospace';
     // Constant labels: their widths never change, so measure once.
     this.struckWidths ??= struck.map((label) => ctx.measureText(label).width);
     struck.forEach((label, index) => {

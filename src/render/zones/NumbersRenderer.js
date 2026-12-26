@@ -92,7 +92,7 @@ export function drawNumbersScenery(ctx, zone, state) {
     ctx.beginPath(); ctx.moveTo(x, windowY - windowHeight / 2 + 6); ctx.lineTo(x, windowY + windowHeight / 2 - 6); ctx.stroke();
   }
   ctx.fillStyle = '#a2e27f';
-  ctx.font = '1000 74px ui-monospace, monospace';
+  ctx.font = '1000 74px ui-monospace, Consolas, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   // The count itself stays at full strength: it is the one thing meant to be read.

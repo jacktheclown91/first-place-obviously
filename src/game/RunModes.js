@@ -1,3 +1,5 @@
+import { themeForDay } from './DailyJam.js';
+
 export const RUN_MODES = Object.freeze({
   clean: Object.freeze({
     id: 'clean', label: 'CLEAN', ratings: 3, starMultiplier: 1, comboTimer: 2.6, comboDecay: 0.72,
@@ -50,5 +52,14 @@ const judge = Object.freeze({
 
 export function getRunMode(mode = 'clean') {
   if (mode === 'judge') return judge;
+  if (mode === 'daily') {
+    const theme = themeForDay();
+    // Not competitive: a changed rule must never write a Clean or Rated record,
+    // or replace the best-run ghost.
+    return Object.freeze({
+      ...RUN_MODES.clean, id: 'daily', label: "TODAY'S THEME", competitive: false, allowPersistentContinue: false,
+      ...theme.mode, theme, player: theme.player,
+    });
+  }
   return RUN_MODES[mode] ?? RUN_MODES.clean;
 }

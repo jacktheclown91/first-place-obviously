@@ -63,7 +63,7 @@ export class VnCompanionRenderer {
     // Filename tab, hanging off the bottom of the box. The tab is sized to the
     // filename rather than the box: TECHNICALLY_A_VISUAL_NOVEL.zip is half again
     // as long as the others and was being cut off mid-word.
-    ctx.font = '800 7px ui-monospace, monospace';
+    ctx.font = '800 7px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'center';
     const tabW = Math.max(BOX_W + 12, ctx.measureText(spec.file).width + 12);
     ctx.fillStyle = '#f1eadb';
@@ -141,7 +141,7 @@ export class VnCompanionRenderer {
       ctx.lineWidth = 1.5;
       ctx.strokeRect(-24, 8, 48, 12);
       ctx.fillStyle = '#f3c85b';
-      ctx.font = '800 8px ui-monospace, monospace';
+      ctx.font = '800 8px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillText('★★★★★', 0, 17);
       return;
@@ -155,7 +155,7 @@ export class VnCompanionRenderer {
     ctx.lineWidth = 2;
     ctx.strokeRect(-30, 6, 46, 13);
     ctx.fillStyle = '#26343a';
-    ctx.font = '800 7px ui-monospace, monospace';
+    ctx.font = '800 7px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('VISUAL NOVEL', -7, 15);
     ctx.restore();
@@ -187,7 +187,7 @@ export class VnCompanionRenderer {
     ctx.lineWidth = 2.5;
     ctx.strokeRect(-width / 2, -13, width, 22);
     ctx.fillStyle = companion.spec.accent;
-    ctx.font = '900 13px ui-monospace, monospace';
+    ctx.font = '900 13px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(companion.reaction, 0, 4);
     ctx.restore();

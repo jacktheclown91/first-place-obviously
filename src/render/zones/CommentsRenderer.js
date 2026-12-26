@@ -16,7 +16,7 @@ export function drawCommentsScenery(ctx, zone, state) {
   ctx.fillStyle = 'rgba(224,168,93,.08)';
   ctx.fillRect(1040, top + 90, 120, bottom - top - 180);
   ctx.fillStyle = '#e0a85d';
-  ctx.font = '1000 12px ui-monospace, monospace';
+  ctx.font = '1000 12px ui-monospace, Consolas, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.save(); ctx.translate(1100, top + 470); ctx.rotate(Math.PI / 2); ctx.fillText('REPLIES CONTINUE BELOW', 0, 0); ctx.restore();
   ctx.restore();

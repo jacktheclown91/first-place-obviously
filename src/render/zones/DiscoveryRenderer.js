@@ -12,7 +12,7 @@ export function drawDiscoveryScenery(ctx, zone, state) {
     }
   }
   ctx.fillStyle = '#72c9c2';
-  ctx.font = '1000 40px ui-monospace';
+  ctx.font = '1000 40px ui-monospace, Consolas, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.fillText(['MOST RECENT', 'NEW & RISING', 'SORT SOMEHOW'][Math.floor(state.time / 2.2) % 3], 640, zone.from + 430);
   ctx.restore();

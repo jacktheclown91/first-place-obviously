@@ -669,7 +669,7 @@ export class RiggedCharacterRenderer {
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(-17, 11, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#352909';
-      ctx.font = '1000 9px ui-monospace';
+      ctx.font = '1000 9px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillText('#1', -17, 14);
     }

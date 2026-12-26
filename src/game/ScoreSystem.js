@@ -53,6 +53,13 @@ export class ScoreSystem {
     return this.addEvent('near-miss', 75 * this.multiplier, { id: hazard?.id });
   }
 
+  // Clearing a rival feeds the combo, so stars picked up around a fight pay more.
+  rivalCombo() {
+    this.comboTimer = this.config.comboTimer;
+    this.multiplier = Math.min(8, this.multiplier + 0.6);
+    this.highestMultiplier = Math.max(this.highestMultiplier, this.multiplier);
+  }
+
   sectionComplete(zoneId, noHit) {
     const base = 1000 + (noHit ? 750 : 0);
     return this.addEvent('section-complete', base, { zone: zoneId, noHit });

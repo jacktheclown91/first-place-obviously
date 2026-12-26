@@ -127,7 +127,7 @@ export class CharacterRenderer {
       ctx.strokeStyle = '#6f5514';
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(-20, 15, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#352909'; ctx.font = '1000 10px ui-monospace'; ctx.textAlign = 'center'; ctx.fillText('#1', -20, 19);
+      ctx.fillStyle = '#352909'; ctx.font = '1000 10px ui-monospace, Consolas, Menlo, monospace'; ctx.textAlign = 'center'; ctx.fillText('#1', -20, 19);
     }
 
     ctx.restore();

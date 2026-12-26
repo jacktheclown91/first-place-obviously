@@ -326,7 +326,7 @@ export class UpdateSliceRenderer {
     ctx.strokeStyle = '#63c4d5'; ctx.lineWidth = 2;
     ctx.strokeRect(cx - 54, by, 108, 74);
     ctx.fillStyle = '#8fd3e0';
-    ctx.font = '1000 11px ui-monospace, monospace';
+    ctx.font = '1000 11px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('CRAFT: AXE', cx, by + 18);
     // A little schematic axe.
@@ -392,7 +392,7 @@ export class UpdateSliceRenderer {
     ctx.fillStyle = '#c9a94e';
     ctx.beginPath(); ctx.arc(dx + 100, g - 122, 9, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#e8edf1';
-    ctx.font = '1000 14px ui-monospace, monospace';
+    ctx.font = '1000 14px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(GATE_REQUIREMENT, dx + 65, g - DOOR_H - 24);
   }
@@ -405,7 +405,7 @@ export class UpdateSliceRenderer {
     const sx = player.x + player.width / 2 - cameraX;
     const sy = player.y - 34;
     ctx.save();
-    ctx.font = '1000 15px ui-monospace, monospace';
+    ctx.font = '1000 15px ui-monospace, Consolas, Menlo, monospace';
     const w = Math.max(70, ctx.measureText(text).width + 30);
     const h = 42;
     const x = sx - w / 2;
@@ -594,7 +594,7 @@ export class UpdateSliceRenderer {
       ctx.lineWidth = index === 0 ? 3 : 2;
       ctx.strokeRect(x + index * 58, y, 50, 50);
       ctx.fillStyle = '#63707a';
-      ctx.font = '1000 10px ui-monospace, monospace';
+      ctx.font = '1000 10px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'left';
       ctx.fillText(String(index + 1), x + index * 58 + 4, y + 12);
     }
@@ -626,7 +626,7 @@ export class UpdateSliceRenderer {
     ctx.fillStyle = '#3c464f';
     ctx.fillRect(x, y, w, 26);
     ctx.fillStyle = '#e6edf2';
-    ctx.font = '1000 13px ui-monospace, monospace';
+    ctx.font = '1000 13px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(title, x + 10, y + 18);
   }
@@ -657,11 +657,11 @@ export class UpdateSliceRenderer {
       const sx = x + 14 + (index % 3) * 76;
       const sy = y + 38 + Math.floor(index / 3) * 52;
       ctx.fillStyle = '#c9a94e';
-      ctx.font = '1000 10px ui-monospace, monospace';
+      ctx.font = '1000 10px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'left';
       ctx.fillText(label, sx + 5, sy + 15);
       ctx.fillStyle = '#e6edf2';
-      ctx.font = '1000 13px ui-monospace, monospace';
+      ctx.font = '1000 13px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'right';
       ctx.fillText(`x${value}`, sx + 60, sy + 36);
       index += 1;
@@ -684,10 +684,10 @@ export class UpdateSliceRenderer {
       ctx.lineWidth = 2;
       ctx.strokeRect(x + 10, ry, w - 20, 36);
       ctx.fillStyle = '#e6edf2';
-      ctx.font = '1000 12px ui-monospace, monospace';
+      ctx.font = '1000 12px ui-monospace, Consolas, Menlo, monospace';
       ctx.fillText(recipe.name, x + 18, ry + 15);
       ctx.fillStyle = '#8b98a3';
-      ctx.font = '1000 10px ui-monospace, monospace';
+      ctx.font = '1000 10px ui-monospace, Consolas, Menlo, monospace';
       ctx.fillText(recipe.needs, x + 18, ry + 29);
     });
     ctx.restore();
@@ -707,7 +707,7 @@ export class UpdateSliceRenderer {
       ctx.fillStyle = 'rgba(16,20,24,.84)';
       ctx.fillRect(x - 8, y - 12, w + 16, 28);
       ctx.fillStyle = '#9fb0bb';
-      ctx.font = '1000 10px ui-monospace, monospace';
+      ctx.font = '1000 10px ui-monospace, Consolas, Menlo, monospace';
       ctx.textAlign = 'left';
       ctx.fillText(meter.label, x, y - 2);
       ctx.fillStyle = '#20262b';
@@ -728,11 +728,11 @@ export class UpdateSliceRenderer {
     ctx.lineWidth = 2;
     ctx.strokeRect(x, y, 236, 92);
     ctx.fillStyle = '#c9a94e';
-    ctx.font = '1000 12px ui-monospace, monospace';
+    ctx.font = '1000 12px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText('QUESTS', x + 10, y + 20);
     ctx.fillStyle = '#dfe7ec';
-    ctx.font = '1000 11px ui-monospace, monospace';
+    ctx.font = '1000 11px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText('▸ Gather 3 Wood', x + 10, y + 42);
     ctx.fillText('▸ Craft an Axe', x + 10, y + 60);
     ctx.fillText('▸ Survive the night', x + 10, y + 78);
@@ -756,7 +756,7 @@ export class UpdateSliceRenderer {
     ctx.fillStyle = '#c9a94e';
     ctx.beginPath(); ctx.arc(x + 8 + (w - 16) * progress, y + h / 2, 5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#8b98a3';
-    ctx.font = '1000 9px ui-monospace, monospace';
+    ctx.font = '1000 9px ui-monospace, Consolas, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText('MAP', x + 8, y + 16);
     ctx.restore();
@@ -818,7 +818,7 @@ export class UpdateSliceRenderer {
     const sx = cx - (Number(state.cameraX) || 0);
     const sy = SLICE_GROUND_Y - 232;
     ctx.save();
-    ctx.font = '1000 13px ui-monospace, monospace';
+    ctx.font = '1000 13px ui-monospace, Consolas, Menlo, monospace';
     const title = 'CRAFTING BENCH';
     // The label is a constant; measure it once, not per frame.
     this.craftPromptW ??= Math.max(190, ctx.measureText(AXE_COST_LABEL).width + 40);
@@ -834,7 +834,7 @@ export class UpdateSliceRenderer {
     ctx.fillStyle = ready ? '#c9a94e' : '#8b98a3';
     ctx.fillText(AXE_COST_LABEL, sx, sy + 38);
     ctx.fillStyle = ready ? '#8fd3a0' : '#4d565e';
-    ctx.font = '1000 11px ui-monospace, monospace';
+    ctx.font = '1000 11px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText(ready ? '[E] CRAFT AXE' : 'NEED MATERIALS', sx, sy + 54);
     ctx.restore();
   }
@@ -851,7 +851,7 @@ export class UpdateSliceRenderer {
     // them too.
     const sy = SLICE_GROUND_Y - (PROP_TOP[prompt.kind] ?? 150) - PROMPT_CLEARANCE;
     ctx.save();
-    ctx.font = '1000 13px ui-monospace, monospace';
+    ctx.font = '1000 13px ui-monospace, Consolas, Menlo, monospace';
     const label = `${prompt.yield} x${prompt.count}`;
     const w = Math.max(150, ctx.measureText(label).width + 40);
     ctx.fillStyle = 'rgba(16,20,24,.92)';
@@ -868,7 +868,7 @@ export class UpdateSliceRenderer {
     // cooldown so a press that does nothing is explained before it happens
     // rather than read as an input the game dropped.
     ctx.fillStyle = prompt.ready ? '#8b98a3' : '#4d565e';
-    ctx.font = '1000 11px ui-monospace, monospace';
+    ctx.font = '1000 11px ui-monospace, Consolas, Menlo, monospace';
     ctx.fillText(`[E] ${prompt.verb ?? 'GATHER'}`, sx, sy + 54);
 
     // Progress pips, one per required hit. Multi-hit work needs to show its
@@ -890,7 +890,7 @@ export class UpdateSliceRenderer {
   drawToast(ctx, toast, width) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, toast.seconds * 1.6);
-    ctx.font = '1000 22px ui-monospace, monospace';
+    ctx.font = '1000 22px ui-monospace, Consolas, Menlo, monospace';
     const w = ctx.measureText(toast.text).width + 64;
     const x = (width - w) / 2;
     ctx.fillStyle = 'rgba(16,20,24,.9)';

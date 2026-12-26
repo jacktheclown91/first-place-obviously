@@ -55,6 +55,7 @@ const platform = (id, x, y, width, type, title = '', extra = {}) => ({
   // A gate stays solid until every rival in its group is cleared, and is a
   // real wall rather than a ledge: the player must not walk through it.
   gateGroup: extra.gateGroup ?? null,
+  advert: extra.advert ?? false,
   blocking: extra.blocking ?? Boolean(extra.gateGroup),
   checkpoint: extra.checkpoint ?? false,
   zone: 'feed', rotation: extra.rotation ?? 0,
@@ -74,7 +75,31 @@ const rival = (id, x, y, title, extra = {}) => ({
   defeated: false,
   phase: extra.phase ?? 0,
   bob: extra.bob ?? 5,
+  // An advert's X is a target like any other, so the strike and the disc both
+  // close it with no extra control. It is not a rival and is not counted as one.
+  advert: extra.advert ?? false,
 });
+
+const ADVERT_WIDTH = 230;
+const ADVERT_HEIGHT = 212;
+const ADVERT_X_SIZE = 38;
+
+// A pop-up is a solid window with one weak point. It can be closed for points or
+// jumped over entirely, so it costs time and never locks the route.
+const advert = (id, x, title) => ({
+  window: platform(id, x, FEED_GROUND_Y - ADVERT_HEIGHT, ADVERT_WIDTH, 'feed-advert', title, {
+    gateGroup: id, height: ADVERT_HEIGHT, advert: true,
+  }),
+  close: rival(`${id}-x`, x + ADVERT_WIDTH - ADVERT_X_SIZE - 4, FEED_GROUND_Y - ADVERT_HEIGHT + 4, 'X', {
+    group: id, width: ADVERT_X_SIZE, height: ADVERT_X_SIZE, ranged: false, bob: 0, advert: true,
+  }),
+});
+
+// Runs of stars that sketch the line worth taking: over a gap, up to a ledge,
+// through the middle of a fight.
+const starRun = (prefix, points, bonus = 0) => points.map(([x, y], index) => ({
+  id: `${prefix}-${index + 1}`, x, y: FEED_GROUND_Y - y, bonus, collected: false,
+}));
 
 // The first power-up in the game, sitting in the opening runway before any
 // threat. Act 3's rivals shoot from across gaps, and a playtest found the ranged
@@ -130,7 +155,28 @@ export function createFeedLevel() {
     rival('feed-rival-g', 8300, g - 92, 'FREE WEEKEND', { fireOffset: 1.7 }),
   ];
 
+  const adverts = [
+    advert('feed-advert-a', 2420, 'YOU ARE VISITOR 1,061!'),
+    advert('feed-advert-b', 7130, 'HOT GAMES IN YOUR AREA'),
+  ];
+  platforms.push(...adverts.map((item) => item.window));
+  rivals.push(...adverts.map((item) => item.close));
+
+  const stars = [
+    ...starRun('feed-star-gap-a', [[880, 120], [940, 180], [1000, 120]]),
+    ...starRun('feed-star-step-a', [[1640, 130], [1720, 230], [1850, 230], [1980, 230]]),
+    ...starRun('feed-star-ad-a', [[2480, 330], [2560, 330]], 100),
+    ...starRun('feed-star-pillar', [[2860, 200], [3020, 280], [3280, 220]]),
+    ...starRun('feed-star-fight-a', [[3480, 60], [3760, 60], [3880, 60]]),
+    ...starRun('feed-star-runway', [[4420, 60], [4540, 150], [4660, 60]]),
+    ...starRun('feed-star-ledges', [[5000, 210], [5320, 250], [5560, 390], [5740, 390], [5840, 250]], 50),
+    ...starRun('feed-star-fight-b', [[6200, 60], [6380, 60]]),
+    ...starRun('feed-star-ad-b', [[7190, 330], [7270, 330]], 100),
+    ...starRun('feed-star-sprint', [[7680, 190], [7960, 290], [8120, 170], [8480, 60], [8640, 130], [8920, 150]]),
+  ];
+
   return {
+    stars,
     length: FEED_LENGTH,
     height: FEED_HEIGHT,
     groundY: g,

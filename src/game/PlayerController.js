@@ -5,6 +5,8 @@ export class PlayerController {
     this.ratings = 3;
     this.airDashAvailable = true;
     this.airJumpAvailable = true;
+    // Changed only by Today's Theme.
+    this.tuning = { gravity: 1, grip: 1, speed: 1 };
     this.respawn(startX, startY);
   }
 
@@ -132,10 +134,11 @@ export class PlayerController {
 
     const move = this.stun > 0 ? 0 : input.horizontal;
     if (Math.abs(move) > 0.05) this.facing = Math.sign(move);
-    const target = move * (this.dashTimer > 0 ? 690 : 390);
-    const accel = this.grounded ? 2600 : 2250;
+    const { gravity, grip, speed } = this.tuning;
+    const target = move * (this.dashTimer > 0 ? 690 : 390) * speed;
+    const accel = (this.grounded ? 2600 * grip : 2250) * speed;
     this.vx += Math.max(-accel * delta, Math.min(accel * delta, target - this.vx));
-    if (Math.abs(move) < 0.05 && this.dashTimer <= 0) this.vx *= Math.pow(0.0012, delta);
+    if (Math.abs(move) < 0.05 && this.dashTimer <= 0) this.vx *= Math.pow(0.0012, delta * (this.grounded ? grip : 1));
 
     if (this.jumpBuffer > 0 && (this.grounded || this.coyote > 0 || this.airJumpAvailable)) {
       const wasAirJump = !this.grounded && this.coyote <= 0;
@@ -147,7 +150,7 @@ export class PlayerController {
       this.currentPlatformId = null;
     }
 
-    this.vy += (this.dashTimer > 0 ? 700 : 2050) * delta;
+    this.vy += (this.dashTimer > 0 ? 700 : 2050) * gravity * delta;
     this.vy = Math.min(this.vy, 980);
     this.x += this.vx * delta;
     this.y += this.vy * delta;
